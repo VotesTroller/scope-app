@@ -1,0 +1,102 @@
+name: Build Scope 2.0 APK
+on:
+  push:
+    branches: [ main ]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      
+      - name: Install Dependencies
+        run: |
+          # 1. Install core dependencies (using legacy-peer-deps to ignore version conflicts)
+          npm install --legacy-peer-deps
+          
+          # 2. Install specific plugins and the missing 'react-is' package for Recharts
+          npm install @codetrix-studio/capacitor-google-auth @capacitor/network react-is --legacy-peer-deps
+          
+          # 3. Ensure Capacitor packages are installed
+          npm install @capacitor/core @capacitor/cli @capacitor/android @capacitor/assets @capacitor/local-notifications @capacitor/app --legacy-peer-deps
+
+      - name: Build Web App
+        run: |
+          # Compiles React code to 'dist' folder
+          npm run build
+          
+          # Initialize Capacitor (ignore error if already initialized)
+          npx cap init Scope com.scope.app --web-dir=dist || true
+
+      - name: Setup Android Environment
+        run: |
+          # Clean slate to prevent caching issues
+          rm -rf android
+          npx cap add android
+
+      - name: Inject Google Client ID
+        run: |
+          # Injects your specific Client ID into strings.xml for Google Sign-In
+          sed -i 's|</resources>|    <string name="server_client_id">221260963346-du8d160s6vndpn6fc5rhg5r3ffqcdpvj.apps.googleusercontent.com</string>\n</resources>|' android/app/src/main/res/values/strings.xml
+
+      - name: Fix Kotlin, Gradle & Wrapper
+        run: |
+          # 1. Update Kotlin to 1.9.20 (Compatible with Gradle 8.7)
+          if [ -f "android/variables.gradle" ]; then
+            sed -i 's/kotlinVersion = .*/kotlinVersion = "1.9.20"/' android/variables.gradle
+          fi
+
+          # 2. Upgrade Gradle Wrapper to 8.7 (Required for Java 21)
+          sed -i 's/distributionUrl=.*gradle-.*-bin.zip/distributionUrl=https\:\/\/services.gradle.org\/distributions\/gradle-8.7-bin.zip/' android/gradle/wrapper/gradle-wrapper.properties
+          
+          # 3. Add constraints to fix duplicate class errors
+          cat <<EOF >> android/app/build.gradle
+          
+          dependencies {
+              constraints {
+                  implementation("org.jetbrains.kotlin:kotlin-stdlib-jdk7:1.9.20") { because("kotlin-stdlib-jdk7 is now a part of kotlin-stdlib") }
+                  implementation("org.jetbrains.kotlin:kotlin-stdlib-jdk8:1.9.20") { because("kotlin-stdlib-jdk8 is now a part of kotlin-stdlib") }
+              }
+          }
+          EOF
+
+      - name: Generate Icons & Splash
+        run: |
+          mkdir -p assets
+          # Move icons if they exist in root
+          [ -f icon.png ] && mv icon.png assets/ || echo "No icon.png found"
+          [ -f splash.png ] && mv splash.png assets/ || echo "No splash.png found"
+          
+          # Generate Android assets
+          if [ -f "assets/icon.png" ]; then
+            npx capacitor-assets generate --android --assetPath assets --iconBackgroundColor '#020617'
+          fi
+
+      - name: Setup Custom Notification Icon
+        run: |
+          mkdir -p android/app/src/main/res/drawable
+          [ -f notification_icon.png ] && mv notification_icon.png android/app/src/main/res/drawable/ || echo "Warning: notification_icon.png not found."
+
+      - name: Sync Capacitor
+        run: npx cap sync
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: zulu
+          java-version: 21
+      
+      - name: Build APK
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug
+      
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Scope-v2.0-APK
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+
