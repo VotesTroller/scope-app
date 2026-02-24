@@ -33,12 +33,14 @@ const App: React.FC = () => {
   // We use a Ref to ensure the Event Listener always has the fresh value (avoiding stale closures)
   const [isFocusSessionActive, setIsFocusSessionActive] = useState(false);
   const isFocusSessionActiveRef = useRef(false);
+  const [isNavHidden, setIsNavHidden] = useState(false);
 
   // Sync State and Ref
-  const handleFocusStatusChange = (isActive: boolean) => {
+  const handleFocusStatusChange = React.useCallback((isActive: boolean) => {
       setIsFocusSessionActive(isActive);
       isFocusSessionActiveRef.current = isActive;
-  };
+      setIsNavHidden(isActive);
+  }, []);
 
   // Init Auto Sync
   useEffect(() => {
@@ -529,6 +531,7 @@ const App: React.FC = () => {
                     onSessionComplete={handleSessionComplete}
                     onRevisionComplete={handleRevisionComplete} 
                     onStatusChange={handleFocusStatusChange} 
+                    isNavHidden={isNavHidden}
                 />
             </div>
 
@@ -774,42 +777,75 @@ const App: React.FC = () => {
         </main>
       </div>
 
-      {/* Bottom Navigation - Hidden on Large Screens (PC) - Changed md:hidden to lg:hidden */}
-      <div className="fixed bottom-0 w-full bg-slate-950/90 border-t border-slate-800/50 backdrop-blur-xl z-50 lg:hidden">
-          <div className="max-w-md mx-auto flex justify-around p-2">
+      {/* Invisible touch area to reveal navigation when hidden */}
+      {isNavHidden && (
+          <div 
+              className="fixed bottom-0 w-full h-16 z-[60] lg:hidden"
+              onTouchStart={() => setIsNavHidden(false)}
+              onClick={() => setIsNavHidden(false)}
+          />
+      )}
+
+      {/* Bottom Navigation - Liquid Glass Interactive */}
+      <div className={`fixed bottom-0 w-full bg-slate-950/80 border-t border-slate-800/50 backdrop-blur-xl z-[55] lg:hidden pb-[env(safe-area-inset-bottom)] transition-transform duration-500 ease-in-out ${isNavHidden ? 'translate-y-full' : 'translate-y-0'}`}>
+          <div className="max-w-md mx-auto flex justify-between items-center h-20 px-4">
               <button 
                 onClick={() => {
                     setCurrentView('dashboard');
                     setActiveSubjectId(null);
                 }}
-                className={`flex flex-col items-center gap-1 p-2 rounded-xl w-20 transition-all ${currentView === 'dashboard' ? 'text-indigo-400 bg-indigo-500/10' : 'text-slate-500 hover:text-slate-300 active:scale-95'}`}
+                className={`flex items-center justify-center transition-all duration-500 ease-out outline-none ${
+                    currentView === 'dashboard' 
+                    ? 'px-4 py-2.5 rounded-2xl bg-gradient-to-b from-white/10 to-white/5 backdrop-blur-xl border border-white/10 shadow-[inset_0_2px_1px_rgba(255,255,255,0.4),inset_0_-2px_4px_rgba(255,255,255,0.05),0_8px_16px_rgba(0,0,0,0.4)] text-white' 
+                    : 'p-2.5 rounded-2xl text-slate-500 hover:text-slate-300 hover:bg-slate-800/50'
+                }`}
               >
-                  <Home className={`w-6 h-6 ${currentView === 'dashboard' ? 'fill-current' : ''}`} />
-                  <span className="text-[10px] font-medium tracking-wide">Dashboard</span>
+                  <Home className={`w-6 h-6 shrink-0 transition-transform duration-300 ${currentView === 'dashboard' ? 'fill-current scale-110' : 'scale-100'}`} />
+                  <div className={`overflow-hidden transition-all duration-500 ease-out flex items-center ${currentView === 'dashboard' ? 'max-w-[100px] ml-2 opacity-100' : 'max-w-0 ml-0 opacity-0'}`}>
+                      <span className="text-[13px] font-semibold tracking-wide whitespace-nowrap">Dashboard</span>
+                  </div>
               </button>
               
               <button 
                 onClick={() => setCurrentView('focus')}
-                className={`flex flex-col items-center gap-1 p-2 rounded-xl w-20 transition-all ${currentView === 'focus' ? 'text-indigo-400 bg-indigo-500/10' : 'text-slate-500 hover:text-slate-300 active:scale-95'}`}
+                className={`flex items-center justify-center transition-all duration-500 ease-out outline-none ${
+                    currentView === 'focus' 
+                    ? 'px-4 py-2.5 rounded-2xl bg-gradient-to-b from-white/10 to-white/5 backdrop-blur-xl border border-white/10 shadow-[inset_0_2px_1px_rgba(255,255,255,0.4),inset_0_-2px_4px_rgba(255,255,255,0.05),0_8px_16px_rgba(0,0,0,0.4)] text-white' 
+                    : 'p-2.5 rounded-2xl text-slate-500 hover:text-slate-300 hover:bg-slate-800/50'
+                }`}
               >
-                  <Target className={`w-6 h-6 ${currentView === 'focus' ? 'fill-current' : ''}`} />
-                  <span className="text-[10px] font-medium tracking-wide">Focus</span>
+                  <Target className={`w-6 h-6 shrink-0 transition-transform duration-300 ${currentView === 'focus' ? 'fill-current scale-110' : 'scale-100'}`} />
+                  <div className={`overflow-hidden transition-all duration-500 ease-out flex items-center ${currentView === 'focus' ? 'max-w-[100px] ml-2 opacity-100' : 'max-w-0 ml-0 opacity-0'}`}>
+                      <span className="text-[13px] font-semibold tracking-wide whitespace-nowrap">Focus</span>
+                  </div>
               </button>
 
               <button 
                 onClick={() => setCurrentView('statistics')}
-                className={`flex flex-col items-center gap-1 p-2 rounded-xl w-20 transition-all ${currentView === 'statistics' ? 'text-indigo-400 bg-indigo-500/10' : 'text-slate-500 hover:text-slate-300 active:scale-95'}`}
+                className={`flex items-center justify-center transition-all duration-500 ease-out outline-none ${
+                    currentView === 'statistics' 
+                    ? 'px-4 py-2.5 rounded-2xl bg-gradient-to-b from-white/10 to-white/5 backdrop-blur-xl border border-white/10 shadow-[inset_0_2px_1px_rgba(255,255,255,0.4),inset_0_-2px_4px_rgba(255,255,255,0.05),0_8px_16px_rgba(0,0,0,0.4)] text-white' 
+                    : 'p-2.5 rounded-2xl text-slate-500 hover:text-slate-300 hover:bg-slate-800/50'
+                }`}
               >
-                  <BarChart2 className={`w-6 h-6 ${currentView === 'statistics' ? 'fill-current' : ''}`} />
-                  <span className="text-[10px] font-medium tracking-wide">Statistics</span>
+                  <BarChart2 className={`w-6 h-6 shrink-0 transition-transform duration-300 ${currentView === 'statistics' ? 'fill-current scale-110' : 'scale-100'}`} />
+                  <div className={`overflow-hidden transition-all duration-500 ease-out flex items-center ${currentView === 'statistics' ? 'max-w-[100px] ml-2 opacity-100' : 'max-w-0 ml-0 opacity-0'}`}>
+                      <span className="text-[13px] font-semibold tracking-wide whitespace-nowrap">Statistics</span>
+                  </div>
               </button>
 
               <button 
                 onClick={() => setCurrentView('profile')}
-                className={`flex flex-col items-center gap-1 p-2 rounded-xl w-20 transition-all ${currentView === 'profile' ? 'text-indigo-400 bg-indigo-500/10' : 'text-slate-500 hover:text-slate-300 active:scale-95'}`}
+                className={`flex items-center justify-center transition-all duration-500 ease-out outline-none ${
+                    currentView === 'profile' 
+                    ? 'px-4 py-2.5 rounded-2xl bg-gradient-to-b from-white/10 to-white/5 backdrop-blur-xl border border-white/10 shadow-[inset_0_2px_1px_rgba(255,255,255,0.4),inset_0_-2px_4px_rgba(255,255,255,0.05),0_8px_16px_rgba(0,0,0,0.4)] text-white' 
+                    : 'p-2.5 rounded-2xl text-slate-500 hover:text-slate-300 hover:bg-slate-800/50'
+                }`}
               >
-                  <User className={`w-6 h-6 ${currentView === 'profile' ? 'fill-current' : ''}`} />
-                  <span className="text-[10px] font-medium tracking-wide">Profile</span>
+                  <User className={`w-6 h-6 shrink-0 transition-transform duration-300 ${currentView === 'profile' ? 'fill-current scale-110' : 'scale-100'}`} />
+                  <div className={`overflow-hidden transition-all duration-500 ease-out flex items-center ${currentView === 'profile' ? 'max-w-[100px] ml-2 opacity-100' : 'max-w-0 ml-0 opacity-0'}`}>
+                      <span className="text-[13px] font-semibold tracking-wide whitespace-nowrap">Profile</span>
+                  </div>
               </button>
           </div>
       </div>

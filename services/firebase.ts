@@ -225,6 +225,20 @@ export const backupData = async () => {
   }));
 };
 
+export const checkBackupExists = async (uid?: string) => {
+    const userId = uid || auth.currentUser?.uid;
+    if (!userId) return null;
+    
+    try {
+        const docRef = doc(db, 'users', userId, 'backup', 'data');
+        const docSnap = await getDoc(docRef);
+        return docSnap.exists() ? docSnap.data() : null;
+    } catch (e) {
+        console.error("Error checking backup:", e);
+        return null;
+    }
+};
+
 export const restoreData = async () => {
   const user = auth.currentUser;
   if (!user) throw new Error("User not authenticated");

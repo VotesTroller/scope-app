@@ -5,7 +5,7 @@ import {
     AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, 
     BarChart, Bar, Cell, PieChart, Pie, ReferenceLine 
 } from 'recharts';
-import { Plus, Clock, Download, TrendingUp, TrendingDown, Zap, Star, Upload, Settings, Pencil, Trash2, Gauge, Share2, Copy, Activity, X, CheckSquare, Maximize, Cloud, Loader2, LogOut, Flame, BrainCircuit, Layers, RotateCcw, ChevronDown } from 'lucide-react';
+import { Plus, Clock, Download, TrendingUp, TrendingDown, Zap, Star, Upload, Settings, Pencil, Trash2, Gauge, Share2, Copy, Activity, X, CheckSquare, Maximize, Cloud, Loader2, LogOut, BrainCircuit, Layers, RotateCcw, ChevronDown } from 'lucide-react';
 import { backupData, restoreData, handleLogin, handleSignUp, handleLogout, auth, SyncManager, onAuthStateChanged, updateSeasonData, getUserProfile } from '../services/firebase';
 
 interface StatisticsProps {
@@ -27,6 +27,54 @@ const Statistics: React.FC<StatisticsProps> = ({ sessions, subjects, onManualAdd
   const [showFullHistory, setShowFullHistory] = useState(false);
   const [showCloudModal, setShowCloudModal] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  // Calendar Navigation State
+  const [viewingDate, setViewingDate] = useState(() => {
+      const now = new Date();
+      return new Date(now.getFullYear(), now.getMonth(), 1);
+  });
+  const [showMonthNav, setShowMonthNav] = useState(false);
+  const longPressTimer = useRef<NodeJS.Timeout | null>(null);
+
+  const handleCalendarPressStart = () => {
+      longPressTimer.current = setTimeout(() => {
+          setShowMonthNav(true);
+      }, 500);
+  };
+
+  const handleCalendarPressEnd = () => {
+      if (longPressTimer.current) {
+          clearTimeout(longPressTimer.current);
+          longPressTimer.current = null;
+      }
+  };
+
+  const handlePrevMonth = () => {
+      setViewingDate(prev => {
+          const d = new Date(prev);
+          d.setMonth(d.getMonth() - 1);
+          return d;
+      });
+  };
+
+  const handleNextMonth = () => {
+      setViewingDate(prev => {
+          const d = new Date(prev);
+          d.setMonth(d.getMonth() + 1);
+          return d;
+      });
+  };
+
+  const firstSessionDate = useMemo(() => {
+      if (sessions.length === 0) return new Date();
+      return new Date(Math.min(...sessions.map(s => s.timestamp)));
+  }, [sessions]);
+
+  const canGoPrev = viewingDate.getFullYear() > firstSessionDate.getFullYear() || 
+                   (viewingDate.getFullYear() === firstSessionDate.getFullYear() && viewingDate.getMonth() > firstSessionDate.getMonth());
+  
+  const canGoNext = viewingDate.getFullYear() < new Date().getFullYear() || 
+                   (viewingDate.getFullYear() === new Date().getFullYear() && viewingDate.getMonth() < new Date().getMonth());
 
   // Settings State
   const [topperBase, setTopperBase] = useState(() => {
@@ -659,79 +707,89 @@ const Statistics: React.FC<StatisticsProps> = ({ sessions, subjects, onManualAdd
     return productiveHoursData.find(d => d.hours === max);
   }, [productiveHoursData]);
 
-  // --- Heatmap Data (Mon-Sun alignment) ---
-  const { heatmapData, streak } = useMemo(() => {
-      const weeks = 16; 
-      const grid: { date: Date; intensity: number; minutes: number }[][] = [];
-      const endDate = new Date();
-      
-      const day = endDate.getDay();
-      const diff = day === 0 ? 0 : 7 - day;
-      endDate.setDate(endDate.getDate() + diff); 
-      endDate.setHours(0,0,0,0);
+  // --- Calendar Data (Current Month) ---
+  const { calendarData, streak, easterEgg } = useMemo(() => {
+      const currentMonth = viewingDate.getMonth();
+      const currentYear = viewingDate.getFullYear();
 
-      let currentStreak = 0;
-      let checkDate = new Date();
-      checkDate.setHours(0,0,0,0);
+      const firstDayOfMonth = new Date(currentYear, currentMonth, 1);
       
-      let hasActivity = sessions.some(s => {
-          const sDate = new Date(s.timestamp);
-          sDate.setHours(0,0,0,0);
-          return sDate.getTime() === checkDate.getTime();
-      });
+      // Start from the Monday of the first week
+      const startDate = new Date(firstDayOfMonth);
+      const dayOfWeek = startDate.getDay(); // 0=Sun, 1=Mon...
+      const diff = dayOfWeek === 0 ? 6 : dayOfWeek - 1; // Adjust to Monday start
+      startDate.setDate(startDate.getDate() - diff);
+      startDate.setHours(0,0,0,0);
 
-      if (!hasActivity) {
-          checkDate.setDate(checkDate.getDate() - 1);
-          hasActivity = sessions.some(s => {
+      // Generate 6 weeks (42 days) to cover any month
+      const days = [];
+      for (let i = 0; i < 42; i++) {
+          const d = new Date(startDate);
+          d.setDate(d.getDate() + i);
+          d.setHours(0,0,0,0);
+          
+          const isCurrentMonth = d.getMonth() === currentMonth;
+          const isToday = d.getTime() === new Date().setHours(0,0,0,0);
+          
+          const daySessions = sessions.filter(s => {
               const sDate = new Date(s.timestamp);
               sDate.setHours(0,0,0,0);
-              return sDate.getTime() === checkDate.getTime();
+              return sDate.getTime() === d.getTime();
           });
-          if (!hasActivity) currentStreak = 0; 
+
+          const totalMinutes = daySessions.reduce((acc, s) => acc + s.durationMinutes, 0);
+          
+          days.push({
+              date: d,
+              dayOfMonth: d.getDate(),
+              isCurrentMonth,
+              isToday,
+              minutes: totalMinutes,
+              hasActivity: totalMinutes > 0
+          });
       }
 
-      if (hasActivity) {
-          while (true) {
-              const isDayActive = sessions.some(s => {
-                  const sDate = new Date(s.timestamp);
-                  sDate.setHours(0,0,0,0);
-                  return sDate.getTime() === checkDate.getTime();
-              });
+      // Streak Calculation
+      // 1. Get all unique dates with activity, sorted descending
+      const uniqueActiveDates = Array.from(new Set(sessions.map(s => {
+          const d = new Date(s.timestamp);
+          d.setHours(0,0,0,0);
+          return d.getTime();
+      }))).sort((a,b) => b - a);
 
-              if (isDayActive) {
-                  currentStreak++;
-                  checkDate.setDate(checkDate.getDate() - 1);
-              } else {
-                  break;
+      let currentStreak = 0;
+      if (uniqueActiveDates.length > 0) {
+          const todayTime = new Date().setHours(0,0,0,0);
+          const yesterdayTime = todayTime - 86400000;
+          
+          let lastActive = uniqueActiveDates[0];
+          
+          // If most recent activity is today or yesterday, streak is alive
+          if (lastActive === todayTime || lastActive === yesterdayTime) {
+              currentStreak = 1;
+              let expectedPrev = lastActive - 86400000;
+              
+              for (let i = 1; i < uniqueActiveDates.length; i++) {
+                  if (uniqueActiveDates[i] === expectedPrev) {
+                      currentStreak++;
+                      expectedPrev -= 86400000;
+                  } else {
+                      break;
+                  }
               }
           }
       }
 
-      for(let w=0; w<weeks; w++) {
-          const weekData: { date: Date; intensity: number; minutes: number }[] = [];
-          for(let d=0; d<7; d++) {
-             const date = new Date(endDate);
-             date.setDate(date.getDate() - (w * 7) - (6-d));
-             date.setHours(0,0,0,0);
-             const nextDate = new Date(date);
-             nextDate.setDate(date.getDate() + 1);
+      // Easter Egg Logic
+      let egg = null;
+      if (currentStreak >= 3) egg = { icon: '🔥', message: "Heating up!" };
+      if (currentStreak >= 7) egg = { icon: '🚀', message: "Unstoppable!" };
+      if (currentStreak >= 14) egg = { icon: '💎', message: "Diamond Focus!" };
+      if (currentStreak >= 30) egg = { icon: '👑', message: "Godlike!" };
+      if (currentStreak >= 100) egg = { icon: '👽', message: "Universal!" };
 
-             const totalMins = sessions
-                .filter(s => s.timestamp >= date.getTime() && s.timestamp < nextDate.getTime())
-                .reduce((acc, c) => acc + c.durationMinutes, 0);
-             
-             let intensity = 0;
-             if(totalMins > 0) intensity = 1; 
-             if(totalMins >= 30) intensity = 2; 
-             if(totalMins >= 60) intensity = 3; 
-             if(totalMins >= 120) intensity = 4; 
-
-             weekData.push({ date, intensity, minutes: totalMins });
-          }
-          grid.unshift(weekData);
-      }
-      return { heatmapData: grid, streak: currentStreak };
-  }, [sessions]);
+      return { calendarData: days, streak: currentStreak, easterEgg: egg };
+  }, [sessions, viewingDate]);
   
   // --- Focus Distribution Data ---
   const distributionData = useMemo(() => {
@@ -997,51 +1055,106 @@ const Statistics: React.FC<StatisticsProps> = ({ sessions, subjects, onManualAdd
                         </div>
                     </div>
 
-                    {/* Consistency (Heatmap) */}
-                    <div className="bg-slate-900 rounded-[24px] p-6 border border-white/5">
-                        <div className="flex justify-between items-end mb-6">
-                             <div>
-                                 <h2 className="text-lg font-normal text-slate-200">Consistency</h2>
-                                 <div className="flex items-center gap-2 mt-1">
-                                     <Flame className="w-4 h-4 text-orange-500 fill-orange-500" />
-                                     <span className="text-sm font-bold text-orange-400">{streak} Day Streak</span>
-                                 </div>
+                    {/* Consistency (Calendar) */}
+                    <div 
+                        className="bg-slate-900 rounded-[24px] p-6 border border-white/5 relative select-none"
+                        onTouchStart={handleCalendarPressStart}
+                        onTouchEnd={handleCalendarPressEnd}
+                        onMouseDown={handleCalendarPressStart}
+                        onMouseUp={handleCalendarPressEnd}
+                        onMouseLeave={handleCalendarPressEnd}
+                    >
+                        <div className="flex justify-between items-start mb-6">
+                             <div className="flex flex-col gap-2">
+                                 <h2 className="text-lg font-normal text-slate-200">Focus history calendar</h2>
+                                 {showMonthNav && (
+                                     <div className="flex items-center gap-3 animate-in fade-in slide-in-from-left-2">
+                                         <button 
+                                             onClick={handlePrevMonth} 
+                                             disabled={!canGoPrev}
+                                             className="p-1.5 rounded-lg bg-slate-800 text-slate-400 hover:text-white hover:bg-slate-700 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+                                         >
+                                             <ChevronDown className="w-4 h-4 rotate-90" />
+                                         </button>
+                                         <span className="text-sm font-medium text-slate-300 min-w-[100px] text-center">
+                                             {viewingDate.toLocaleString('default', { month: 'long', year: 'numeric' })}
+                                         </span>
+                                         <button 
+                                             onClick={handleNextMonth} 
+                                             disabled={!canGoNext}
+                                             className="p-1.5 rounded-lg bg-slate-800 text-slate-400 hover:text-white hover:bg-slate-700 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+                                         >
+                                             <ChevronDown className="w-4 h-4 -rotate-90" />
+                                         </button>
+                                     </div>
+                                 )}
                              </div>
-                             <span className="text-xs font-medium text-slate-500 uppercase tracking-widest">Last 4 Months</span>
+                             {/* Streak Badge */}
+                             <div className="flex flex-col items-end">
+                                 <div className="flex items-center gap-2 bg-slate-800/50 px-3 py-1.5 rounded-full border border-white/5">
+                                     <span className="text-xl">{easterEgg ? easterEgg.icon : '🔥'}</span>
+                                     <span className="text-sm font-bold text-slate-200">{streak} Day Streak</span>
+                                 </div>
+                                 {easterEgg && <span className="text-[10px] font-bold text-indigo-400 mt-1 uppercase tracking-wider animate-pulse">{easterEgg.message}</span>}
+                             </div>
                         </div>
 
-                        <div className="flex gap-4">
-                            {/* Day Labels */}
-                            <div className="flex flex-col justify-between py-[2px] text-[9px] font-bold text-slate-600 h-[100px]">
-                                <span>M</span>
-                                <span>W</span>
-                                <span>F</span>
-                            </div>
-
-                            {/* Heatmap Grid */}
-                            <div className="flex gap-1.5 overflow-x-auto pb-2 scrollbar-hide mask-linear">
-                                {heatmapData.map((week, wIndex) => (
-                                    <div key={wIndex} className="flex flex-col gap-1.5">
-                                        {week.map((day, dIndex) => (
-                                            <div 
-                                                key={dIndex}
-                                                className="w-3 h-3 rounded-[2px] transition-all duration-500 group relative"
-                                                style={{ animationDelay: `${wIndex * 100}ms`, animationFillMode: 'backwards',
-                                                    backgroundColor: day.intensity === 0 ? '#1e293b' : 
-                                                                     day.intensity === 1 ? '#064e3b' : 
-                                                                     day.intensity === 2 ? '#065f46' : 
-                                                                     day.intensity === 3 ? '#10b981' : '#34d399',
-                                                    boxShadow: day.intensity >= 3 ? '0 0 6px rgba(16, 185, 129, 0.4)' : 'none'
-                                                }}
-                                            >
-                                                {/* Tooltip */}
-                                                <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-max px-2 py-1 bg-slate-800 border border-slate-700 rounded-md text-[10px] text-slate-200 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none z-20 shadow-xl">
-                                                    {day.date.toLocaleDateString(undefined, {month: 'short', day: 'numeric'})}: {Math.round(day.minutes/60*10)/10} hrs
-                                                </div>
-                                            </div>
-                                        ))}
+                        {/* Calendar Grid */}
+                        <div className="w-full">
+                            {/* Weekday Headers */}
+                            <div className="grid grid-cols-7 mb-2">
+                                {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(day => (
+                                    <div key={day} className="text-center text-[10px] font-bold text-slate-600 uppercase tracking-wider">
+                                        {day}
                                     </div>
                                 ))}
+                            </div>
+                            
+                            {/* Days */}
+                            <div className="grid grid-cols-7 gap-2">
+                                {calendarData.map((day, index) => {
+                                    let activityClass = '';
+                                    if (day.hasActivity) {
+                                        if (day.minutes >= 420) {
+                                            activityClass = 'bg-emerald-400 text-emerald-950 border border-emerald-300 shadow-[0_0_16px_-2px_rgba(52,211,153,0.6)] font-bold';
+                                        } else if (day.minutes >= 300) {
+                                            activityClass = 'bg-emerald-500/80 text-emerald-100 border border-emerald-400/80 shadow-[0_0_14px_-2px_rgba(16,185,129,0.5)]';
+                                        } else if (day.minutes >= 180) {
+                                            activityClass = 'bg-emerald-500/60 text-emerald-100 border border-emerald-400/60 shadow-[0_0_12px_-2px_rgba(16,185,129,0.4)]';
+                                        } else if (day.minutes >= 120) {
+                                            activityClass = 'bg-emerald-500/40 text-emerald-200 border border-emerald-400/50 shadow-[0_0_10px_-2px_rgba(16,185,129,0.3)]';
+                                        } else if (day.minutes >= 60) {
+                                            activityClass = 'bg-emerald-600/40 text-emerald-300 border border-emerald-500/40 shadow-[0_0_8px_-2px_rgba(16,185,129,0.2)]';
+                                        } else if (day.minutes >= 30) {
+                                            activityClass = 'bg-emerald-800/50 text-emerald-400 border border-emerald-700/50';
+                                        } else {
+                                            activityClass = 'bg-emerald-950/60 text-emerald-500 border border-emerald-900/50';
+                                        }
+                                    } else {
+                                        activityClass = day.isCurrentMonth 
+                                            ? 'bg-slate-800/30 text-slate-400 hover:bg-slate-800' 
+                                            : 'bg-transparent text-slate-700';
+                                    }
+
+                                    return (
+                                        <div 
+                                            key={index}
+                                            className={`aspect-square rounded-xl flex items-center justify-center text-sm font-medium transition-all duration-300 relative group
+                                                ${activityClass}
+                                                ${day.isToday ? 'ring-1 ring-indigo-500 ring-offset-2 ring-offset-slate-900' : ''}
+                                            `}
+                                        >
+                                            {day.dayOfMonth}
+                                            
+                                            {/* Tooltip */}
+                                            {day.hasActivity && (
+                                                 <div className="absolute bottom-full mb-2 px-2 py-1 bg-slate-800 text-white text-xs rounded-lg opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none whitespace-nowrap z-10 border border-slate-700 shadow-xl">
+                                                     {Math.round(day.minutes)} mins
+                                                 </div>
+                                            )}
+                                        </div>
+                                    );
+                                })}
                             </div>
                         </div>
                     </div>

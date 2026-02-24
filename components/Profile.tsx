@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { FocusSession, Subject } from '../types';
-import { User, Crown, Sword, Gauge, GraduationCap, Hammer, Sprout, Pencil, Check, X, Shield, LogOut, Loader2, Cloud, Flame, ArrowUp, Info, Mountain, Sparkles } from 'lucide-react';
-import { auth, onAuthStateChanged, updateUserName, getUserProfile, handleLogin, handleSignUp, handleLogout } from '../services/firebase';
+import { User, Crown, Sword, Gauge, GraduationCap, Hammer, Sprout, Pencil, Check, X, Shield, LogOut, Loader2, Cloud, Flame, ArrowUp, Info, Mountain, Sparkles, Download, AlertTriangle } from 'lucide-react';
+import { auth, onAuthStateChanged, updateUserName, getUserProfile, handleLogin, handleSignUp, handleLogout, db, restoreData } from '../services/firebase';
+import { doc, getDoc } from "https://www.gstatic.com/firebasejs/11.1.0/firebase-firestore.js";
 import { calculateAchievements, calculateTotalXP, calculatePeakDailyHours } from '../utils/achievementSystem';
 import AchievementsGrid from './AchievementsGrid';
 
@@ -33,6 +34,11 @@ const Profile: React.FC<ProfileProps> = ({ sessions, subjects = [], onOpenTerms 
   const [statusMessage, setStatusMessage] = useState('');
   const [isLoading, setIsLoading] = useState(false);
 
+  // Restore Modal State
+  const [showRestoreModal, setShowRestoreModal] = useState(false);
+  const [backupDate, setBackupDate] = useState<string | null>(null);
+  const [isRestoring, setIsRestoring] = useState(false);
+
   useEffect(() => {
       const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
           setUser(currentUser);
@@ -49,6 +55,33 @@ const Profile: React.FC<ProfileProps> = ({ sessions, subjects = [], onOpenTerms 
       const profile = await getUserProfile();
       if(profile) {
           setUserProfile(prev => ({ ...prev, ...profile }));
+      }
+  };
+
+  const checkBackupExists = async (uid: string) => {
+      try {
+          const docRef = doc(db, 'users', uid, 'backup', 'data');
+          const docSnap = await getDoc(docRef);
+          if (docSnap.exists()) {
+              const data = docSnap.data();
+              return data.timestamp || 'Unknown Date';
+          }
+          return null;
+      } catch (e) {
+          console.error("Error checking backup:", e);
+          return null;
+      }
+  };
+
+  const handleRestore = async () => {
+      setIsRestoring(true);
+      try {
+          await restoreData();
+          setShowRestoreModal(false);
+          // restoreData reloads the page, so we might not reach here
+      } catch (e: any) {
+          alert("Restore failed: " + e.message);
+          setIsRestoring(false);
       }
   };
 
@@ -134,8 +167,15 @@ const Profile: React.FC<ProfileProps> = ({ sessions, subjects = [], onOpenTerms 
       setIsLoading(true);
       setStatusMessage('');
       try {
-          await handleLogin(authEmail, authPass);
+          const userCredential = await handleLogin(authEmail, authPass);
           setStatusMessage('');
+
+          // Check for backup
+          const backupTimestamp = await checkBackupExists(userCredential.user.uid);
+          if (backupTimestamp) {
+              setBackupDate(new Date(backupTimestamp).toLocaleString());
+              setShowRestoreModal(true);
+          }
       } catch (err: any) {
           setStatusMessage("Error: " + err.message);
       } finally {
@@ -429,6 +469,44 @@ const Profile: React.FC<ProfileProps> = ({ sessions, subjects = [], onOpenTerms 
                 </div>
             )}
         </div>
+
+        {/* Restore Backup Modal */}
+        {showRestoreModal && (
+            <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in duration-200">
+                <div className="bg-slate-900 p-6 rounded-[32px] w-full max-w-sm shadow-2xl shadow-black/50 border border-slate-800 scale-100 animate-in zoom-in-95 duration-200">
+                    <div className="flex flex-col items-center text-center space-y-4">
+                        <div className="w-16 h-16 bg-indigo-500/10 rounded-full flex items-center justify-center mb-2">
+                            <Cloud className="w-8 h-8 text-indigo-400" />
+                        </div>
+                        
+                        <div>
+                            <h3 className="text-xl font-medium text-white">Backup Found</h3>
+                            <p className="text-slate-400 text-sm mt-2">
+                                We found a backup from <span className="text-slate-300 font-medium">{backupDate}</span>.
+                                Would you like to restore your data?
+                            </p>
+                        </div>
+
+                        <div className="flex flex-col w-full gap-3 pt-2">
+                            <button 
+                                onClick={handleRestore}
+                                disabled={isRestoring}
+                                className="w-full py-3 bg-indigo-600 hover:bg-indigo-500 text-white font-medium rounded-xl shadow-lg shadow-indigo-900/20 transition-all active:scale-[0.98] flex justify-center items-center gap-2"
+                            >
+                                {isRestoring ? <Loader2 className="w-5 h-5 animate-spin"/> : <><Download className="w-4 h-4" /> Restore Now</>}
+                            </button>
+                            <button 
+                                onClick={() => setShowRestoreModal(false)}
+                                disabled={isRestoring}
+                                className="w-full py-3 text-slate-400 font-medium hover:text-white hover:bg-slate-800 rounded-xl transition-colors"
+                            >
+                                Cancel
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        )}
     </div>
   );
 };

@@ -1,7 +1,7 @@
 
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { Subject, Task, FocusSession } from '../types';
-import { Play, Pause, RotateCcw, CheckCircle2, ChevronDown, X, Menu, Folder, Settings2, FolderOpen, Zap, ZapOff, Square, Star, AlertTriangle, TrendingUp, Flame, Rocket, Scale, Snail, MoreVertical, Bell, Repeat, CheckSquare } from 'lucide-react';
+import { Play, Pause, RotateCcw, CheckCircle2, ChevronDown, X, Menu, Folder, Settings2, FolderOpen, Zap, ZapOff, Square, Star, AlertTriangle, TrendingUp, Flame, Rocket, Scale, Snail, MoreVertical, Bell, Repeat, CheckSquare, ArrowUp } from 'lucide-react';
 import { LocalNotifications } from '@capacitor/local-notifications';
 
 interface FocusModeProps {
@@ -10,13 +10,14 @@ interface FocusModeProps {
   onSessionComplete: (subjectId: string, taskId: string, minutes: number, unitsCompleted: number, difficulty: number) => void;
   onRevisionComplete: (durationMinutes: number, revisedSessionIds: string[]) => void;
   onStatusChange?: (isActive: boolean) => void;
+  isNavHidden?: boolean;
 }
 
 const PRESET_TIMES = [25, 30, 45, 60];
 const NOTIFICATION_ID = 1001; // Constant ID for the sticky "In Progress" notification
 const COMPLETION_ID = 1002;   // Constant ID for the "Time's Up" notification
 
-const FocusMode: React.FC<FocusModeProps> = ({ subjects, sessions, onSessionComplete, onRevisionComplete, onStatusChange }) => {
+const FocusMode: React.FC<FocusModeProps> = ({ subjects, sessions, onSessionComplete, onRevisionComplete, onStatusChange, isNavHidden }) => {
   // Mode State
   const [mode, setMode] = useState<'focus' | 'revision'>('focus');
 
@@ -475,6 +476,27 @@ const FocusMode: React.FC<FocusModeProps> = ({ subjects, sessions, onSessionComp
     }
   };
 
+  const adjustActiveSessionTime = (deltaMinutes: number) => {
+      if (!isActive) return;
+      
+      const newTimeLeft = Math.max(60, timeLeft + (deltaMinutes * 60)); // Minimum 1 minute remaining
+      setTimeLeft(newTimeLeft);
+      
+      // Update target minutes so the progress bar scales correctly
+      setTargetMinutes(prev => Math.max(1, prev + deltaMinutes));
+
+      if (!isPaused && endTimeRef.current) {
+          const newEndTime = endTimeRef.current + (deltaMinutes * 60 * 1000);
+          endTimeRef.current = newEndTime;
+          
+          // Reschedule
+          scheduleFocusNotification(newEndTime);
+          scheduleCompletionAlarm(newEndTime);
+      }
+      
+      setShowTimePicker(false);
+  };
+
   const handleTimeChange = (mins: number) => {
     setTargetMinutes(mins);
     setTimeLeft(mins * 60);
@@ -576,8 +598,56 @@ const FocusMode: React.FC<FocusModeProps> = ({ subjects, sessions, onSessionComp
 
   const progressPct = ((targetMinutes * 60) - timeLeft) / (targetMinutes * 60) * 100;
 
+  // Swipe Gesture State
+  const [swipeOffset, setSwipeOffset] = useState(0);
+  const [showPlusFiveBubble, setShowPlusFiveBubble] = useState(false);
+  const touchStartY = useRef<number | null>(null);
+
+  const handleTouchStart = (e: React.TouchEvent) => {
+      if (!isActive) return;
+      touchStartY.current = e.touches[0].clientY;
+      if (onStatusChange) {
+          onStatusChange(true); // Hide nav bar again if user interacts with focus area
+      }
+  };
+
+  const handleTouchMove = (e: React.TouchEvent) => {
+      if (!isActive || touchStartY.current === null) return;
+      const currentY = e.touches[0].clientY;
+      const diff = touchStartY.current - currentY; // Positive = Swiping Up
+      
+      // Only track upward swipes
+      if (diff > 0) {
+          setSwipeOffset(diff);
+      }
+  };
+
+  const handleTouchEnd = () => {
+      if (!isActive) return;
+      
+      // Threshold for trigger (e.g., 100px)
+      if (swipeOffset > 100) {
+          adjustActiveSessionTime(5);
+          setShowPlusFiveBubble(true);
+          setTimeout(() => setShowPlusFiveBubble(false), 1500);
+      }
+      
+      // Reset
+      setSwipeOffset(0);
+      touchStartY.current = null;
+  };
+
   return (
-    <div className="fixed inset-0 bg-black flex flex-col items-center justify-between text-white z-50">
+    <div 
+      className="fixed inset-0 bg-black flex flex-col items-center justify-between text-white z-50"
+      onClick={(e) => {
+        // Only trigger if clicking directly on the background or non-interactive elements
+        // and if the nav is currently not hidden during an active session
+        if (isActive && !isNavHidden && onStatusChange) {
+            onStatusChange(true);
+        }
+      }}
+    >
       
       {/* Subtle Top Progress Bar */}
       <div className="fixed top-0 left-0 h-1 bg-slate-900 w-full z-10">
@@ -588,7 +658,10 @@ const FocusMode: React.FC<FocusModeProps> = ({ subjects, sessions, onSessionComp
       </div>
 
       {/* Top Bar - Mode Switch & Status */}
-      <div className="w-full flex items-center px-6 pt-6 h-20 relative">
+      <div 
+        className="w-full flex items-center px-6 pt-6 h-20 relative"
+        onClick={(e) => e.stopPropagation()}
+      >
         {/* Left: Mode Label (Only when active) */}
         {isActive && (
             <div className="absolute left-6 text-sm font-bold text-slate-500 tracking-widest uppercase animate-in fade-in duration-700">
@@ -633,16 +706,43 @@ const FocusMode: React.FC<FocusModeProps> = ({ subjects, sessions, onSessionComp
         />
         
         <div 
-            onClick={toggleTimer}
+            onClick={(e) => {
+                e.stopPropagation();
+                toggleTimer();
+            }}
+            onTouchStart={handleTouchStart}
+            onTouchMove={handleTouchMove}
+            onTouchEnd={handleTouchEnd}
             className={`text-[20vw] md:text-[180px] font-thin tabular-nums leading-none tracking-tighter transition-all duration-700 select-none cursor-pointer ${isActive && !isPaused ? 'animate-breathe' : ''}`}
             style={{ 
                 color: isActive ? '#ffffff' : themeColor,
                 textShadow: isActive ? `0 0 60px ${themeColor}30` : 'none',
-                fontFamily: 'Roboto, sans-serif'
+                fontFamily: 'Roboto, sans-serif',
+                transform: `translateY(-${Math.min(swipeOffset, 150)}px)`
             }}
         >
           {formatTime(timeLeft)}
         </div>
+
+        {/* Swipe Feedback Indicator */}
+        <div 
+            className="absolute top-1/2 left-1/2 -translate-x-1/2 mt-24 pointer-events-none transition-opacity duration-300"
+            style={{ opacity: Math.min(swipeOffset / 100, 1) }}
+        >
+            <div className="flex flex-col items-center gap-1 text-indigo-400 font-bold">
+                <div className="w-1 h-8 bg-gradient-to-t from-indigo-500 to-transparent rounded-full" />
+                <span>+5m</span>
+            </div>
+        </div>
+
+        {/* Bubble Animation for +5m */}
+        {showPlusFiveBubble && (
+            <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 pointer-events-none z-50 animate-in fade-in zoom-in duration-500">
+                <div className="bg-indigo-600 text-white text-xl font-bold px-6 py-3 rounded-full shadow-lg shadow-indigo-500/50 flex items-center gap-2 animate-bounce">
+                    <ArrowUp className="w-5 h-5" /> +5m
+                </div>
+            </div>
+        )}
         
         {/* Status Text & Finish Early */}
         <div className="mt-12 flex flex-col items-center gap-6 h-24">
@@ -680,14 +780,17 @@ const FocusMode: React.FC<FocusModeProps> = ({ subjects, sessions, onSessionComp
             <div className="mt-8 px-5 py-2.5 bg-slate-900/80 rounded-full border border-white/5 backdrop-blur-sm max-w-[80%] animate-in fade-in slide-in-from-bottom-2">
                  <p className="text-slate-300 text-sm font-medium truncate text-center flex items-center gap-2">
                     <span className="w-1.5 h-1.5 rounded-full bg-green-500 animate-pulse" />
-                    {selectedTask.name}
+                    {selectedSubject?.name} : {selectedTask.name}
                 </p>
             </div>
         )}
       </div>
 
-      {/* Bottom Controls Bar - Changed md:pb-12 to lg:pb-12 */}
-      <div className="w-full px-6 py-8 flex justify-between items-center pb-24 lg:pb-12">
+      {/* Bottom Controls Bar */}
+      <div 
+        className={`w-full px-6 py-8 flex justify-between items-center transition-all duration-500 ${isNavHidden ? 'pb-8 lg:pb-12' : 'pb-24 lg:pb-12'}`}
+        onClick={(e) => e.stopPropagation()}
+      >
           
           {/* Left: Time Settings */}
           <button 
@@ -700,7 +803,7 @@ const FocusMode: React.FC<FocusModeProps> = ({ subjects, sessions, onSessionComp
           {/* Right: Subject Pill & Session Count */}
           <div className="flex items-center gap-3">
              {/* Subject Chip - Only in Focus Mode */}
-             {mode === 'focus' && (
+             {mode === 'focus' && !isActive && (
                  <button 
                     onClick={() => setShowSubjectPicker(true)}
                     className="flex items-center gap-2 pl-3 pr-4 py-2.5 rounded-xl transition-all active:scale-95 hover:brightness-125 border border-white/5"
@@ -727,10 +830,12 @@ const FocusMode: React.FC<FocusModeProps> = ({ subjects, sessions, onSessionComp
              )}
 
              {/* Session Count Badge */}
-             <div className="flex flex-col items-center justify-center w-12 h-12 rounded-xl bg-slate-900 text-slate-400 border border-slate-800 shadow-sm">
-                 <span className="text-lg font-bold text-white leading-none">{sessionCount}</span>
-                 <span className="text-[9px] uppercase font-bold opacity-50">Done</span>
-             </div>
+             {!isActive && (
+                 <div className="flex flex-col items-center justify-center w-12 h-12 rounded-xl bg-slate-900 text-slate-400 border border-slate-800 shadow-sm">
+                     <span className="text-lg font-bold text-white leading-none">{sessionCount}</span>
+                     <span className="text-[9px] uppercase font-bold opacity-50">Done</span>
+                 </div>
+             )}
           </div>
       </div>
 
@@ -1013,42 +1118,65 @@ const FocusMode: React.FC<FocusModeProps> = ({ subjects, sessions, onSessionComp
                 
                 {/* Duration Section */}
                 <div className="mb-8">
-                    <label className="text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-4 block text-center">Session Length</label>
-                    <div className="grid grid-cols-2 gap-3 mb-4">
-                        {PRESET_TIMES.map(min => (
-                            <button
-                                key={min}
-                                onClick={() => handleTimeChange(min)}
-                                className={`py-4 rounded-2xl text-lg font-medium transition-all ${
-                                    targetMinutes === min 
-                                    ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-900/50 scale-105' 
-                                    : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
-                                }`}
+                    {isActive ? (
+                        <div className="animate-in fade-in slide-in-from-bottom-2">
+                             <label className="text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-4 block text-center">Adjust Current Session</label>
+                             <div className="grid grid-cols-2 gap-3 mb-4">
+                                 <button onClick={() => adjustActiveSessionTime(5)} className="py-4 bg-indigo-600 text-white rounded-2xl font-medium hover:bg-indigo-500 active:scale-95 transition-all shadow-lg shadow-indigo-900/20">
+                                     +5m
+                                 </button>
+                                 <button onClick={() => adjustActiveSessionTime(-5)} className="py-4 bg-slate-800 text-slate-300 rounded-2xl font-medium hover:bg-slate-700 active:scale-95 transition-all">
+                                     -5m
+                                 </button>
+                                 <button onClick={() => adjustActiveSessionTime(10)} className="py-4 bg-indigo-600/80 text-white rounded-2xl font-medium hover:bg-indigo-500 active:scale-95 transition-all">
+                                     +10m
+                                 </button>
+                                 <button onClick={() => adjustActiveSessionTime(-10)} className="py-4 bg-slate-800 text-slate-300 rounded-2xl font-medium hover:bg-slate-700 active:scale-95 transition-all">
+                                     -10m
+                                 </button>
+                             </div>
+                             <p className="text-center text-xs text-slate-500">Current: {Math.ceil(timeLeft/60)}m remaining</p>
+                        </div>
+                    ) : (
+                        <>
+                            <label className="text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-4 block text-center">Session Length</label>
+                            <div className="grid grid-cols-2 gap-3 mb-4">
+                                {PRESET_TIMES.map(min => (
+                                    <button
+                                        key={min}
+                                        onClick={() => handleTimeChange(min)}
+                                        className={`py-4 rounded-2xl text-lg font-medium transition-all ${
+                                            targetMinutes === min 
+                                            ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-900/50 scale-105' 
+                                            : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+                                        }`}
+                                    >
+                                        {min}m
+                                    </button>
+                                ))}
+                            </div>
+                            
+                            <form 
+                                onSubmit={(e) => {
+                                    e.preventDefault();
+                                    const val = (e.currentTarget.elements.namedItem('customMin') as HTMLInputElement).value;
+                                    if(val) handleTimeChange(parseInt(val));
+                                }}
+                                className="flex gap-2"
                             >
-                                {min}m
-                            </button>
-                        ))}
-                    </div>
-                    
-                    <form 
-                        onSubmit={(e) => {
-                            e.preventDefault();
-                            const val = (e.currentTarget.elements.namedItem('customMin') as HTMLInputElement).value;
-                            if(val) handleTimeChange(parseInt(val));
-                        }}
-                        className="flex gap-2"
-                    >
-                        <input 
-                            name="customMin"
-                            type="number" 
-                            placeholder="Custom" 
-                            max="240"
-                            className="flex-1 bg-slate-950 border border-slate-800 rounded-xl px-4 text-center text-white outline-none focus:ring-2 focus:ring-slate-700 transition-all placeholder:text-slate-700"
-                        />
-                        <button type="submit" className="bg-slate-800 text-white px-6 rounded-xl font-medium hover:bg-slate-700 active:scale-95 transition-all">
-                            Set
-                        </button>
-                    </form>
+                                <input 
+                                    name="customMin"
+                                    type="number" 
+                                    placeholder="Custom" 
+                                    max="240"
+                                    className="flex-1 bg-slate-950 border border-slate-800 rounded-xl px-4 text-center text-white outline-none focus:ring-2 focus:ring-slate-700 transition-all placeholder:text-slate-700"
+                                />
+                                <button type="submit" className="bg-slate-800 text-white px-6 rounded-xl font-medium hover:bg-slate-700 active:scale-95 transition-all">
+                                    Set
+                                </button>
+                            </form>
+                        </>
+                    )}
                 </div>
 
                 {/* Features Section */}
