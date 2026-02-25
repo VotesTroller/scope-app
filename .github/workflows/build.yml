@@ -18,10 +18,10 @@ jobs:
           # 1. Install core dependencies
           npm install --legacy-peer-deps
           
-          # 2. 🎨 NEW: Install Tailwind CSS and its required engines for offline styling
-          npm install -D tailwindcss postcss autoprefixer --legacy-peer-deps
+          # 2. 🎨 FIXED: Install Tailwind v4 + the new PostCSS engine
+          npm install -D tailwindcss @tailwindcss/postcss postcss autoprefixer --legacy-peer-deps
           
-          # 3. Install specific plugins and the missing 'react-is' package to fix the Recharts build error
+          # 3. Install specific plugins and the missing 'react-is' package
           npm install @codetrix-studio/capacitor-google-auth @capacitor/network react-is --legacy-peer-deps
           
           # 4. Ensure all Capacitor packages are fully installed
@@ -102,4 +102,3 @@ jobs:
         with:
           name: Scope-v2.0-APK
           path: android/app/build/outputs/apk/debug/app-debug.apk
-
