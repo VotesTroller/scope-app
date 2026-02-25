@@ -18,8 +18,8 @@ jobs:
           # 1. Install core dependencies
           npm install --legacy-peer-deps
           
-          # 2. 🎨 FIXED: Install Tailwind v4 + the new PostCSS engine
-          npm install -D tailwindcss @tailwindcss/postcss postcss autoprefixer --legacy-peer-deps
+          # 2. 🎨 FIX: Force Tailwind v3 so it correctly reads your tailwind.config.js file
+          npm install -D tailwindcss@3 postcss autoprefixer --legacy-peer-deps
           
           # 3. Install specific plugins and the missing 'react-is' package
           npm install @codetrix-studio/capacitor-google-auth @capacitor/network react-is --legacy-peer-deps
