@@ -12,54 +12,12 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;700&display=swap" rel="stylesheet">
     
-    <script src="https://cdn.tailwindcss.com"></script>
-    <script>
-      tailwind.config = {
-        theme: {
-          extend: {
-            fontFamily: {
-              sans: ['Roboto', 'sans-serif'],
-            },
-            colors: {
-              background: '#020617', // Slate 950
-              surface: '#0f172a',    // Slate 900
-              primary: '#3b82f6',
-              secondary: '#64748b',
-              scopeRed: '#ef4444',
-              scopeYellow: '#eab308',
-              scopeGreen: '#22c55e',
-            },
-            animation: {
-              blob: "blob 7s infinite",
-              breathe: "breathe 4s ease-in-out infinite",
-              shimmer: "shimmer 2s linear infinite",
-            },
-            keyframes: {
-              blob: {
-                "0%": { transform: "translate(0px, 0px) scale(1)" },
-                "33%": { transform: "translate(30px, -50px) scale(1.1)" },
-                "66%": { transform: "translate(-20px, 20px) scale(0.9)" },
-                "100%": { transform: "translate(0px, 0px) scale(1)" },
-              },
-              breathe: {
-                "0%, 100%": { transform: "scale(1)", opacity: "1" },
-                "50%": { transform: "scale(1.02)", opacity: "0.9" },
-              },
-              shimmer: {
-                "from": { backgroundPosition: "0 0" },
-                "to": { backgroundPosition: "-200% 0" },
-              }
-            },
-          }
-        }
-      }
-    </script>
-    
     <link rel="stylesheet" href="/index.css">
     
-    </head>
+  </head>
   <body class="bg-background text-slate-50 antialiased overflow-x-hidden selection:bg-indigo-500/30 selection:text-indigo-200">
     <div id="root"></div>
+    
     <script type="module" src="/index.tsx"></script>
   </body>
 </html>
