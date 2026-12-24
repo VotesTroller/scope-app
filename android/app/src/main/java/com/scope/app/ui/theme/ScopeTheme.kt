@@ -6,10 +6,25 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
 object ScopeColors {
-    val Background = Color(0xFF020617)      // slate-950
-    val Surface = Color(0xFF0F172A)         // slate-900
-    val SurfaceModal = Color(0xFF1E1E2E)    // cloud modal surface
-    val SurfaceVariant = Color(0xFF1E293B)  // slate-800
+    val Background = Color(0xFF03050C)      // Deep obsidian base for Liquid Glass refraction
+    val Surface = Color(0xFF1A1B24)         // Tinted glass base
+    val SurfaceModal = Color(0xFF1C1C26)    // Cloud/modal glass base
+    val SurfaceVariant = Color(0xFF232530)  // Secondary glass surface
+
+    // OpenBlast iOS 26 Liquid Glass Material Tokens (Dark Appearance)
+    val GlassMaterialBg = Color(0xFF262628).copy(alpha = 0.52f)
+    val GlassMaterialBgStrong = Color(0xFF1E1F28).copy(alpha = 0.72f)
+    val GlassMaterialBgSubtle = Color(0xFF262628).copy(alpha = 0.34f)
+    val GlassShadow = Color(0xFF000000).copy(alpha = 0.55f)
+    val GlassRimTopLeft = Color(0x99FFFFFF)       // #fff9 primary specular lip
+    val GlassRimBottomRight = Color(0x4DFFFFFF)   // #ffffff4d secondary bounce rim
+    val GlassRimOuterHairline = Color(0x33000000) // Dark outer meniscus hairline
+    val GlassInnerGlow = Color(0x14FFFFFF)        // #ffffff12 inner volume thickness glow
+    val GlassTopWash = Color(0x1AFFFFFF)          // #ffffff1a top specular sheen
+    val GlassPrismRose = Color(0x44FF7AA8)        // Subtle chromatic dispersion edge (R)
+    val GlassPrismMint = Color(0x3D6BFFCF)        // Subtle chromatic dispersion edge (G)
+    val GlassPrismBlue = Color(0x4475B2FF)        // Subtle chromatic dispersion edge (B)
+
     val Slate700 = Color(0xFF334155)
     val Slate600 = Color(0xFF475569)
     val Slate500 = Color(0xFF64748B)
@@ -60,7 +75,7 @@ object ScopeColors {
 private val ScopeDarkScheme = darkColorScheme(
     primary = ScopeColors.Indigo600,
     onPrimary = Color.White,
-    primaryContainer = ScopeColors.Indigo500.copy(alpha = 0.2f),
+    primaryContainer = ScopeColors.Indigo500.copy(alpha = 0.22f),
     onPrimaryContainer = ScopeColors.Indigo200,
     secondary = ScopeColors.Slate500,
     onSecondary = Color.White,

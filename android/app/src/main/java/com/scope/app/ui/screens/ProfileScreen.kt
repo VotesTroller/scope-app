@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -86,6 +87,7 @@ import com.scope.app.data.RankTier
 import com.scope.app.data.ScopeAnalytics
 import com.scope.app.data.Subject
 import com.scope.app.data.UserProfile
+import com.scope.app.ui.components.liquidGlass
 import com.scope.app.ui.theme.ScopeColors
 import com.scope.app.util.ColorUtils
 
@@ -117,49 +119,50 @@ fun ProfileScreen(
     var tempName by remember { mutableStateOf("") }
     var selectedAchievementId by remember { mutableStateOf<String?>(null) }
 
-    // Auth form state
     var isSignUpMode by remember { mutableStateOf(false) }
     var authName by remember { mutableStateOf("") }
     var authEmail by remember { mutableStateOf("") }
     var authPass by remember { mutableStateOf("") }
 
-    Column(modifier = Modifier.fillMaxSize().background(ScopeColors.Background)) {
-        // Header
+    Column(modifier = Modifier.fillMaxSize()) {
+        // Glass Header
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(ScopeColors.Background.copy(alpha = 0.85f))
                 .statusBarsPadding()
                 .padding(horizontal = 20.dp, vertical = 14.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Profile", color = ScopeColors.Slate100, fontSize = 22.sp, fontWeight = FontWeight.Normal)
+                Text("Profile", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Medium)
                 if (mastery.level >= 50) {
                     Icon(Icons.Rounded.WorkspacePremium, null, tint = ScopeColors.Yellow400, modifier = Modifier.size(20.dp))
                 }
             }
-            IconButton(onClick = onOpenTerms) {
-                Icon(Icons.Rounded.Info, contentDescription = "Terms & Conditions", tint = ScopeColors.Slate500)
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .liquidGlass(cornerRadius = 20.dp, bevel = 14.dp, tintColor = ScopeColors.GlassMaterialBg, elevation = 6.dp)
+                    .clickable(onClick = onOpenTerms),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(Icons.Rounded.Info, contentDescription = "Terms & Conditions", tint = ScopeColors.Slate200, modifier = Modifier.size(20.dp))
             }
         }
-        Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(ScopeColors.SurfaceVariant.copy(alpha = 0.5f)))
 
         LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 24.dp, bottom = if (isWideScreen) 48.dp else 116.dp),
-            verticalArrangement = Arrangement.spacedBy(22.dp)
+            modifier = Modifier.fillMaxSize().imePadding(),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = if (isWideScreen) 48.dp else 132.dp),
+            verticalArrangement = Arrangement.spacedBy(20.dp)
         ) {
             if (authUser != null) {
-                // User Info Card
+                // User Info Glass Card
                 item {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(24.dp))
-                            .background(ScopeColors.Surface.copy(alpha = 0.6f))
-                            .border(1.dp, ScopeColors.SurfaceVariant, RoundedCornerShape(24.dp))
+                            .liquidGlass(cornerRadius = 28.dp, bevel = 20.dp, tintColor = ScopeColors.GlassMaterialBg, accentColor = ScopeColors.Indigo500, elevation = 14.dp)
                             .padding(20.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
@@ -170,7 +173,7 @@ fun ProfileScreen(
                                     .size(62.dp)
                                     .clip(CircleShape)
                                     .background(Brush.linearGradient(listOf(ScopeColors.Indigo500, ScopeColors.Purple600)))
-                                    .border(1.dp, Color.White.copy(alpha = 0.15f), CircleShape),
+                                    .border(1.5.dp, Color.White.copy(alpha = 0.35f), CircleShape),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(profile.displayName.firstOrNull()?.uppercase() ?: "S", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
@@ -183,7 +186,7 @@ fun ProfileScreen(
                                             onValueChange = { tempName = it },
                                             singleLine = true,
                                             modifier = Modifier.width(140.dp),
-                                            colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = ScopeColors.SurfaceVariant, unfocusedContainerColor = ScopeColors.SurfaceVariant, focusedTextColor = Color.White, unfocusedTextColor = Color.White)
+                                            colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = Color.Black.copy(alpha = 0.25f), unfocusedContainerColor = Color.Black.copy(alpha = 0.2f), focusedTextColor = Color.White, unfocusedTextColor = Color.White)
                                         )
                                         IconButton(onClick = { onUpdateName(tempName); isEditingName = false }, modifier = Modifier.size(32.dp)) {
                                             Icon(Icons.Rounded.Check, null, tint = ScopeColors.Green400)
@@ -198,21 +201,27 @@ fun ProfileScreen(
                                         Icon(
                                             Icons.Rounded.Edit,
                                             contentDescription = "Edit name",
-                                            tint = ScopeColors.Slate500,
+                                            tint = ScopeColors.Slate300,
                                             modifier = Modifier.size(16.dp).clickable { tempName = profile.displayName; isEditingName = true }
                                         )
                                     }
                                 }
-                                Text(authUser.email, color = ScopeColors.Slate400, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(authUser.email, color = ScopeColors.Slate300.copy(alpha = 0.78f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
-                        IconButton(onClick = onSignOut) {
-                            Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = "Logout", tint = ScopeColors.Slate500)
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .liquidGlass(cornerRadius = 19.dp, bevel = 12.dp, tintColor = Color.White.copy(alpha = 0.08f), elevation = 4.dp)
+                                .clickable(onClick = onSignOut),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = "Logout", tint = ScopeColors.Slate200, modifier = Modifier.size(18.dp))
                         }
                     }
                 }
 
-                // Mastery Rank Card
+                // Mastery Rank Glass Card (chromatic!)
                 item {
                     val rankColor = ColorUtils.parseHexColor(mastery.rankColorHex)
                     val rankIcon = when (mastery.rankTier) {
@@ -227,14 +236,19 @@ fun ProfileScreen(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(28.dp))
-                            .background(rankColor.copy(alpha = 0.1f))
-                            .border(1.dp, rankColor.copy(alpha = 0.28f), RoundedCornerShape(28.dp))
+                            .liquidGlass(
+                                cornerRadius = 30.dp,
+                                bevel = 22.dp,
+                                tintColor = rankColor.copy(alpha = 0.16f),
+                                accentColor = rankColor,
+                                chromatic = true,
+                                elevation = 18.dp
+                            )
                             .padding(22.dp)
                     ) {
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Top) {
                             Column {
-                                Text("CURRENT RANK", color = rankColor.copy(alpha = 0.8f), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+                                Text("CURRENT RANK", color = rankColor, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
                                 Spacer(modifier = Modifier.height(4.dp))
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Icon(rankIcon, null, tint = rankColor, modifier = Modifier.size(26.dp))
@@ -243,14 +257,14 @@ fun ProfileScreen(
                             }
                             Column(horizontalAlignment = Alignment.End) {
                                 Text("${mastery.level}", color = Color.White, fontSize = 36.sp, fontWeight = FontWeight.Black, lineHeight = 36.sp)
-                                Text("LEVEL", color = ScopeColors.Slate400, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                Text("LEVEL", color = ScopeColors.Slate300, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                             }
                         }
 
                         Spacer(modifier = Modifier.height(22.dp))
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Progress to Lvl ${mastery.level + 1}", color = ScopeColors.Slate400, fontSize = 12.sp)
-                            Text("${mastery.xpToNext} XP left", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                            Text("Progress to Lvl ${mastery.level + 1}", color = ScopeColors.Slate300, fontSize = 12.sp)
+                            Text("${mastery.xpToNext} XP left", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                         }
                         Spacer(modifier = Modifier.height(6.dp))
                         Box(
@@ -258,8 +272,8 @@ fun ProfileScreen(
                                 .fillMaxWidth()
                                 .height(10.dp)
                                 .clip(CircleShape)
-                                .background(ScopeColors.Surface.copy(alpha = 0.6f))
-                                .border(1.dp, Color.White.copy(alpha = 0.06f), CircleShape)
+                                .background(Color.Black.copy(alpha = 0.35f))
+                                .border(0.8.dp, Color.White.copy(alpha = 0.14f), CircleShape)
                         ) {
                             Box(
                                 modifier = Modifier
@@ -275,20 +289,20 @@ fun ProfileScreen(
                                 horizontalArrangement = Arrangement.End,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text("NEXT: ", color = ScopeColors.Slate500, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                                Text(mastery.nextRankTitle, color = ScopeColors.Slate300, fontSize = 11.sp)
-                                Icon(Icons.Rounded.ArrowUpward, null, tint = ScopeColors.Slate400, modifier = Modifier.size(13.dp))
+                                Text("NEXT: ", color = ScopeColors.Slate400, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                Text(mastery.nextRankTitle, color = ScopeColors.Slate200, fontSize = 11.sp)
+                                Icon(Icons.Rounded.ArrowUpward, null, tint = ScopeColors.Slate300, modifier = Modifier.size(13.dp))
                             }
                         }
 
                         Spacer(modifier = Modifier.height(16.dp))
-                        Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.1f)))
+                        Box(modifier = Modifier.fillMaxWidth().height(0.8.dp).background(Color.White.copy(alpha = 0.14f)))
                         Spacer(modifier = Modifier.height(12.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
-                            Icon(Icons.Rounded.Shield, null, tint = ScopeColors.Slate400, modifier = Modifier.size(16.dp).padding(top = 2.dp))
+                            Icon(Icons.Rounded.Shield, null, tint = ScopeColors.Slate300, modifier = Modifier.size(16.dp).padding(top = 2.dp))
                             Text(
                                 "Season Reset: Your rank decays by 20 levels at the start of every month. Consistency is key to maintaining your status.",
-                                color = ScopeColors.Slate400,
+                                color = ScopeColors.Slate300.copy(alpha = 0.85f),
                                 fontSize = 11.5.sp,
                                 lineHeight = 16.sp
                             )
@@ -296,20 +310,20 @@ fun ProfileScreen(
                     }
                 }
 
-                // Stats 3-col Grid
+                // Stats 3-col Glass Grid
                 item {
                     val xpFormatted = if (mastery.totalXP >= 10000) String.format("%.1fk", mastery.totalXP / 1000.0) else "${mastery.totalXP}"
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                         MiniStatCard("STREAK", "${profile.highestStreak}d", ScopeColors.Amber400, Icons.Rounded.LocalFireDepartment, Modifier.weight(1f))
-                        MiniStatCard("PEAK DAY", "${peakDailyHours}h", ScopeColors.Indigo400, Icons.Rounded.Landscape, Modifier.weight(1f))
+                        MiniStatCard("PEAK DAY", "${peakDailyHours}h", ScopeColors.Indigo300, Icons.Rounded.Landscape, Modifier.weight(1f))
                         MiniStatCard("TOTAL XP", xpFormatted, ScopeColors.Purple400, Icons.Rounded.AutoAwesome, Modifier.weight(1f))
                     }
                 }
 
-                // Achievements Grid
+                // Achievements Glass Grid
                 item {
                     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                        Text("Achievements", color = Color.White, fontSize = 20.sp)
+                        Text("Achievements", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Medium)
                         BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
                             val cols = if (maxWidth >= 600.dp) 4 else 2
                             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -331,30 +345,28 @@ fun ProfileScreen(
                     }
                 }
             } else {
-                // Logged-Out Sync Profile Screen
+                // Logged-Out Sync Profile Liquid Glass Screen
                 item {
                     Column(
-                        modifier = Modifier.fillMaxWidth().padding(top = 24.dp),
+                        modifier = Modifier.fillMaxWidth().padding(top = 20.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(20.dp)
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(78.dp)
-                                .clip(RoundedCornerShape(24.dp))
-                                .background(ScopeColors.Surface)
-                                .border(1.dp, ScopeColors.SurfaceVariant, RoundedCornerShape(24.dp)),
+                                .size(82.dp)
+                                .liquidGlass(cornerRadius = 26.dp, bevel = 20.dp, tintColor = ScopeColors.GlassMaterialBg, accentColor = ScopeColors.Indigo400, chromatic = true, elevation = 16.dp),
                             contentAlignment = Alignment.Center
                         ) {
-                            Icon(Icons.Rounded.Cloud, null, tint = ScopeColors.Indigo400, modifier = Modifier.size(38.dp))
+                            Icon(Icons.Rounded.Cloud, null, tint = ScopeColors.Indigo300, modifier = Modifier.size(38.dp))
                         }
 
                         Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(horizontal = 24.dp)) {
-                            Text("Sync Profile", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Medium)
+                            Text("Sync Profile", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Medium)
                             Spacer(modifier = Modifier.height(6.dp))
                             Text(
                                 "Sign in to track your mastery rank, seasonal decay, and sync your data across devices.",
-                                color = ScopeColors.Slate400,
+                                color = ScopeColors.Slate300.copy(alpha = 0.8f),
                                 fontSize = 13.5.sp,
                                 textAlign = TextAlign.Center,
                                 lineHeight = 19.sp
@@ -364,37 +376,42 @@ fun ProfileScreen(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(28.dp))
-                                .background(ScopeColors.Surface.copy(alpha = 0.65f))
-                                .border(1.dp, ScopeColors.SurfaceVariant, RoundedCornerShape(28.dp))
+                                .liquidGlass(cornerRadius = 30.dp, bevel = 22.dp, tintColor = ScopeColors.GlassMaterialBg, chromatic = true, elevation = 18.dp)
                                 .padding(22.dp),
                             verticalArrangement = Arrangement.spacedBy(14.dp)
                         ) {
-                            // Sign In / Sign Up segmented switch
+                            // Glass Sign In / Sign Up segmented switch
                             Row(
-                                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(ScopeColors.Background).padding(4.dp)
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .liquidGlass(cornerRadius = 16.dp, bevel = 12.dp, tintColor = Color.Black.copy(alpha = 0.25f), elevation = 0.dp)
+                                    .padding(4.dp)
                             ) {
                                 Box(
                                     modifier = Modifier
                                         .weight(1f)
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .background(if (!isSignUpMode) ScopeColors.SurfaceVariant else Color.Transparent)
+                                        .then(
+                                            if (!isSignUpMode) Modifier.liquidGlass(cornerRadius = 12.dp, bevel = 10.dp, tintColor = Color.White.copy(alpha = 0.14f), elevation = 4.dp)
+                                            else Modifier.clip(RoundedCornerShape(12.dp))
+                                        )
                                         .clickable { isSignUpMode = false }
                                         .padding(vertical = 10.dp),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    Text("Sign In", color = if (!isSignUpMode) Color.White else ScopeColors.Slate500, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                                    Text("Sign In", color = if (!isSignUpMode) Color.White else ScopeColors.Slate400, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                                 }
                                 Box(
                                     modifier = Modifier
                                         .weight(1f)
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .background(if (isSignUpMode) ScopeColors.SurfaceVariant else Color.Transparent)
+                                        .then(
+                                            if (isSignUpMode) Modifier.liquidGlass(cornerRadius = 12.dp, bevel = 10.dp, tintColor = Color.White.copy(alpha = 0.14f), elevation = 4.dp)
+                                            else Modifier.clip(RoundedCornerShape(12.dp))
+                                        )
                                         .clickable { isSignUpMode = true }
                                         .padding(vertical = 10.dp),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    Text("Sign Up", color = if (isSignUpMode) Color.White else ScopeColors.Slate500, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                                    Text("Sign Up", color = if (isSignUpMode) Color.White else ScopeColors.Slate400, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                                 }
                             }
 
@@ -402,33 +419,33 @@ fun ProfileScreen(
                                 OutlinedTextField(
                                     value = authName,
                                     onValueChange = { authName = it },
-                                    placeholder = { Text("Full Name", color = ScopeColors.Slate600) },
+                                    placeholder = { Text("Full Name", color = ScopeColors.Slate500) },
                                     singleLine = true,
-                                    shape = RoundedCornerShape(12.dp),
+                                    shape = RoundedCornerShape(14.dp),
                                     modifier = Modifier.fillMaxWidth(),
-                                    colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = ScopeColors.Background, unfocusedContainerColor = ScopeColors.Background, focusedBorderColor = ScopeColors.Indigo500, unfocusedBorderColor = ScopeColors.Slate700, focusedTextColor = Color.White, unfocusedTextColor = Color.White)
+                                    colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = Color.Black.copy(alpha = 0.28f), unfocusedContainerColor = Color.Black.copy(alpha = 0.20f), focusedBorderColor = Color.White.copy(alpha = 0.45f), unfocusedBorderColor = Color.White.copy(alpha = 0.16f), focusedTextColor = Color.White, unfocusedTextColor = Color.White)
                                 )
                             }
 
                             OutlinedTextField(
                                 value = authEmail,
                                 onValueChange = { authEmail = it },
-                                placeholder = { Text("Email Address", color = ScopeColors.Slate600) },
+                                placeholder = { Text("Email Address", color = ScopeColors.Slate500) },
                                 singleLine = true,
-                                shape = RoundedCornerShape(12.dp),
+                                shape = RoundedCornerShape(14.dp),
                                 modifier = Modifier.fillMaxWidth(),
-                                colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = ScopeColors.Background, unfocusedContainerColor = ScopeColors.Background, focusedBorderColor = ScopeColors.Indigo500, unfocusedBorderColor = ScopeColors.Slate700, focusedTextColor = Color.White, unfocusedTextColor = Color.White)
+                                colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = Color.Black.copy(alpha = 0.28f), unfocusedContainerColor = Color.Black.copy(alpha = 0.20f), focusedBorderColor = Color.White.copy(alpha = 0.45f), unfocusedBorderColor = Color.White.copy(alpha = 0.16f), focusedTextColor = Color.White, unfocusedTextColor = Color.White)
                             )
 
                             OutlinedTextField(
                                 value = authPass,
                                 onValueChange = { authPass = it },
-                                placeholder = { Text("Password", color = ScopeColors.Slate600) },
+                                placeholder = { Text("Password", color = ScopeColors.Slate500) },
                                 singleLine = true,
                                 visualTransformation = PasswordVisualTransformation(),
-                                shape = RoundedCornerShape(12.dp),
+                                shape = RoundedCornerShape(14.dp),
                                 modifier = Modifier.fillMaxWidth(),
-                                colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = ScopeColors.Background, unfocusedContainerColor = ScopeColors.Background, focusedBorderColor = ScopeColors.Indigo500, unfocusedBorderColor = ScopeColors.Slate700, focusedTextColor = Color.White, unfocusedTextColor = Color.White)
+                                colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = Color.Black.copy(alpha = 0.28f), unfocusedContainerColor = Color.Black.copy(alpha = 0.20f), focusedBorderColor = Color.White.copy(alpha = 0.45f), unfocusedBorderColor = Color.White.copy(alpha = 0.16f), focusedTextColor = Color.White, unfocusedTextColor = Color.White)
                             )
 
                             if (statusMessage.isNotBlank()) {
@@ -436,13 +453,11 @@ fun ProfileScreen(
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(ScopeColors.Background)
-                                        .border(1.dp, Color.White.copy(alpha = 0.06f), RoundedCornerShape(10.dp))
+                                        .liquidGlass(cornerRadius = 12.dp, bevel = 10.dp, tintColor = Color.Black.copy(alpha = 0.26f), elevation = 0.dp)
                                         .padding(10.dp),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    Text(statusMessage, color = if (isErr) ScopeColors.Red400 else ScopeColors.Emerald400, fontSize = 12.sp, textAlign = TextAlign.Center)
+                                    Text(statusMessage, color = if (isErr) ScopeColors.Red300 else ScopeColors.Emerald300, fontSize = 12.sp, textAlign = TextAlign.Center)
                                 }
                             }
 
@@ -452,19 +467,19 @@ fun ProfileScreen(
                                     else onSignIn(authEmail, authPass)
                                 },
                                 enabled = !isLoading,
-                                shape = RoundedCornerShape(12.dp),
+                                shape = RoundedCornerShape(16.dp),
                                 colors = ButtonDefaults.buttonColors(containerColor = ScopeColors.Indigo600),
-                                modifier = Modifier.fillMaxWidth().height(50.dp)
+                                modifier = Modifier.fillMaxWidth().height(52.dp)
                             ) {
                                 if (isLoading) CircularProgressIndicator(color = Color.White, modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
-                                else Text(if (isSignUpMode) "Create Account" else "Sign In", fontWeight = FontWeight.Medium, fontSize = 15.sp)
+                                else Text(if (isSignUpMode) "Create Account" else "Sign In", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
                             }
 
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
-                                Text("By continuing, you agree to our ", color = ScopeColors.Slate500, fontSize = 10.sp)
+                                Text("By continuing, you agree to our ", color = ScopeColors.Slate400, fontSize = 10.sp)
                                 Text(
                                     "Terms & Conditions",
-                                    color = ScopeColors.Indigo400,
+                                    color = ScopeColors.Indigo200,
                                     fontSize = 10.sp,
                                     textDecoration = TextDecoration.Underline,
                                     modifier = Modifier.clickable(onClick = onOpenTerms)
@@ -477,33 +492,33 @@ fun ProfileScreen(
         }
     }
 
-    // Backup Found Modal after sign in
     if (foundBackupDate != null) {
         Dialog(onDismissRequest = onDismissBackupPrompt) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(30.dp))
-                    .background(ScopeColors.Surface)
-                    .border(1.dp, ScopeColors.SurfaceVariant, RoundedCornerShape(30.dp))
+                    .liquidGlass(cornerRadius = 32.dp, bevel = 22.dp, tintColor = ScopeColors.GlassMaterialBgStrong, accentColor = ScopeColors.Indigo400, chromatic = true, elevation = 24.dp)
                     .padding(24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                Box(modifier = Modifier.size(62.dp).clip(CircleShape).background(ScopeColors.Indigo500.copy(alpha = 0.12f)), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Rounded.Cloud, null, tint = ScopeColors.Indigo400, modifier = Modifier.size(30.dp))
+                Box(
+                    modifier = Modifier.size(62.dp).liquidGlass(cornerRadius = 31.dp, bevel = 14.dp, tintColor = ScopeColors.Indigo500.copy(alpha = 0.22f), elevation = 6.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Rounded.Cloud, null, tint = ScopeColors.Indigo200, modifier = Modifier.size(30.dp))
                 }
                 Text("Backup Found", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Medium)
                 Text(
                     "We found a backup from $foundBackupDate. Would you like to restore your data?",
-                    color = ScopeColors.Slate400,
+                    color = ScopeColors.Slate300,
                     fontSize = 13.sp,
                     textAlign = TextAlign.Center
                 )
                 Button(
                     onClick = onRestoreBackup,
                     enabled = !isLoading,
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(16.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = ScopeColors.Indigo600),
                     modifier = Modifier.fillMaxWidth().height(48.dp)
                 ) {
@@ -511,11 +526,11 @@ fun ProfileScreen(
                     else {
                         Icon(Icons.Rounded.Download, null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Restore Now", fontWeight = FontWeight.Medium)
+                        Text("Restore Now", fontWeight = FontWeight.SemiBold)
                     }
                 }
                 TextButton(onClick = onDismissBackupPrompt) {
-                    Text("Cancel", color = ScopeColors.Slate400)
+                    Text("Cancel", color = ScopeColors.Slate300)
                 }
             }
         }
@@ -526,14 +541,12 @@ fun ProfileScreen(
 private fun MiniStatCard(label: String, value: String, color: Color, icon: ImageVector, modifier: Modifier = Modifier) {
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(22.dp))
-            .background(ScopeColors.Surface)
-            .border(1.dp, ScopeColors.SurfaceVariant, RoundedCornerShape(22.dp))
+            .liquidGlass(cornerRadius = 22.dp, bevel = 16.dp, tintColor = ScopeColors.GlassMaterialBg, accentColor = color, elevation = 10.dp)
             .padding(vertical = 18.dp, horizontal = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Text(label, color = ScopeColors.Slate500, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+        Text(label, color = ScopeColors.Slate400, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             Icon(icon, null, tint = color, modifier = Modifier.size(18.dp))
             Text(value, color = color, fontSize = 20.sp, fontWeight = FontWeight.Bold)
@@ -549,14 +562,14 @@ private fun AchievementCard(
     modifier: Modifier = Modifier
 ) {
     val locked = !achievement.isUnlocked
-    val (bg, borderCol, iconCol) = if (locked) {
-        Triple(ScopeColors.Surface, ScopeColors.SurfaceVariant, ScopeColors.Slate500)
+    val (tint, iconCol, chromatic) = if (locked) {
+        Triple(ScopeColors.GlassMaterialBgSubtle, ScopeColors.Slate400, false)
     } else when (achievement.tier) {
-        AchievementTier.BRONZE -> Triple(Color(0xFF78350F).copy(alpha = 0.25f), ScopeColors.Amber700.copy(alpha = 0.5f), ScopeColors.Amber600)
-        AchievementTier.SILVER -> Triple(ScopeColors.Slate700.copy(alpha = 0.3f), ScopeColors.Slate400.copy(alpha = 0.5f), ScopeColors.Slate300)
-        AchievementTier.GOLD -> Triple(Color(0xFF713F12).copy(alpha = 0.28f), ScopeColors.Yellow500.copy(alpha = 0.55f), ScopeColors.Yellow400)
-        AchievementTier.PLATINUM -> Triple(Color(0xFF312E81).copy(alpha = 0.35f), ScopeColors.Indigo400.copy(alpha = 0.55f), ScopeColors.Indigo300)
-        AchievementTier.COMMON -> Triple(ScopeColors.Surface, ScopeColors.Slate700, ScopeColors.Slate300)
+        AchievementTier.BRONZE -> Triple(Color(0xFF78350F).copy(alpha = 0.30f), ScopeColors.Amber500, false)
+        AchievementTier.SILVER -> Triple(ScopeColors.Slate400.copy(alpha = 0.16f), ScopeColors.Slate200, false)
+        AchievementTier.GOLD -> Triple(Color(0xFF713F12).copy(alpha = 0.34f), ScopeColors.Yellow400, true)
+        AchievementTier.PLATINUM -> Triple(Color(0xFF312E81).copy(alpha = 0.40f), ScopeColors.Indigo200, true)
+        AchievementTier.COMMON -> Triple(ScopeColors.GlassMaterialBg, ScopeColors.Slate200, false)
     }
 
     val iconVec = when (achievement.icon) {
@@ -576,11 +589,17 @@ private fun AchievementCard(
 
     Box(
         modifier = modifier
-            .height(142.dp)
-            .clip(RoundedCornerShape(18.dp))
-            .background(bg)
-            .border(1.dp, borderCol, RoundedCornerShape(18.dp))
-            .alpha(if (locked) 0.65f else 1f)
+            .height(144.dp)
+            .liquidGlass(
+                cornerRadius = 22.dp,
+                bevel = 16.dp,
+                tintColor = tint,
+                accentColor = if (locked) null else iconCol,
+                chromatic = chromatic,
+                elevation = if (locked) 4.dp else 12.dp
+            )
+            .alpha(if (locked) 0.70f else 1f)
+            .clip(RoundedCornerShape(22.dp))
             .clickable(onClick = onClick)
     ) {
         Column(
@@ -591,17 +610,15 @@ private fun AchievementCard(
             Box(
                 modifier = Modifier
                     .size(46.dp)
-                    .clip(CircleShape)
-                    .background(if (locked) ScopeColors.SurfaceVariant else ScopeColors.Background.copy(alpha = 0.5f))
-                    .border(1.dp, if (locked) ScopeColors.Slate700 else Color.White.copy(alpha = 0.1f), CircleShape),
+                    .liquidGlass(cornerRadius = 23.dp, bevel = 12.dp, tintColor = if (locked) Color.Black.copy(alpha = 0.25f) else Color.White.copy(alpha = 0.12f), elevation = 4.dp),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(if (locked) Icons.Rounded.Lock else iconVec, null, tint = if (locked) ScopeColors.Slate600 else iconCol, modifier = Modifier.size(22.dp))
+                Icon(if (locked) Icons.Rounded.Lock else iconVec, null, tint = if (locked) ScopeColors.Slate400 else iconCol, modifier = Modifier.size(22.dp))
             }
             Spacer(modifier = Modifier.height(10.dp))
             Text(
                 achievement.title.uppercase(),
-                color = if (locked) ScopeColors.Slate400 else ScopeColors.Slate200,
+                color = if (locked) ScopeColors.Slate300 else Color.White,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = 0.5.sp,
@@ -611,16 +628,16 @@ private fun AchievementCard(
             )
             if (locked && achievement.maxProgress > 1) {
                 Spacer(modifier = Modifier.height(6.dp))
-                Box(modifier = Modifier.fillMaxWidth().height(5.dp).clip(CircleShape).background(ScopeColors.SurfaceVariant)) {
+                Box(modifier = Modifier.fillMaxWidth().height(5.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.12f))) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth((achievement.progress.toFloat() / achievement.maxProgress).coerceIn(0f, 1f))
                             .height(5.dp)
                             .clip(CircleShape)
-                            .background(ScopeColors.Slate500)
+                            .background(ScopeColors.Slate300)
                     )
                 }
-                Text("${achievement.progress}/${achievement.maxProgress}", color = ScopeColors.Slate500, fontSize = 9.sp, fontFamily = FontFamily.Monospace, modifier = Modifier.padding(top = 3.dp))
+                Text("${achievement.progress}/${achievement.maxProgress}", color = ScopeColors.Slate400, fontSize = 9.sp, fontFamily = FontFamily.Monospace, modifier = Modifier.padding(top = 3.dp))
             }
         }
 
@@ -628,14 +645,14 @@ private fun AchievementCard(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(ScopeColors.Background.copy(alpha = 0.96f))
+                    .background(Color.Black.copy(alpha = 0.78f))
                     .padding(12.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
             ) {
-                Text(achievement.title, color = if (locked) ScopeColors.Slate400 else iconCol, fontWeight = FontWeight.Bold, fontSize = 12.sp, textAlign = TextAlign.Center)
+                Text(achievement.title, color = if (locked) ScopeColors.Slate300 else iconCol, fontWeight = FontWeight.Bold, fontSize = 12.sp, textAlign = TextAlign.Center)
                 Spacer(modifier = Modifier.height(4.dp))
-                Text(achievement.description, color = ScopeColors.Slate400, fontSize = 10.sp, lineHeight = 13.sp, textAlign = TextAlign.Center)
+                Text(achievement.description, color = ScopeColors.Slate300, fontSize = 10.sp, lineHeight = 13.sp, textAlign = TextAlign.Center)
             }
         }
     }

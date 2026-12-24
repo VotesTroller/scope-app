@@ -7,9 +7,7 @@ import androidx.compose.animation.core.animateIntAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -21,6 +19,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -37,6 +36,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.ShowChart
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Anchor
 import androidx.compose.material.icons.rounded.Balance
@@ -49,7 +49,6 @@ import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.RocketLaunch
 import androidx.compose.material.icons.rounded.Schedule
-import androidx.compose.material.icons.rounded.ShowChart
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.AlertDialog
@@ -73,11 +72,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -95,6 +94,7 @@ import com.scope.app.data.UnitType
 import com.scope.app.ui.components.BrandLogo
 import com.scope.app.ui.components.DonutProgress
 import com.scope.app.ui.components.ScopeColorPicker
+import com.scope.app.ui.components.liquidGlass
 import com.scope.app.ui.theme.ScopeColors
 import com.scope.app.util.ColorUtils
 import kotlinx.coroutines.delay
@@ -118,51 +118,66 @@ fun DashboardScreen(
     onUpdateTask: (String, Task) -> Unit,
     onDeleteTask: (String, String) -> Unit
 ) {
+    val haptics = LocalHapticFeedback.current
     var showAddSubject by remember { mutableStateOf(false) }
     val activeSubject = subjects.firstOrNull { it.id == activeSubjectId }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        // Top Navbar matching App.tsx
-        Row(
+        // Floating Liquid Glass Top Header
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(ScopeColors.Background.copy(alpha = 0.8f))
                 .statusBarsPadding()
-                .padding(horizontal = 20.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+                .padding(horizontal = 16.dp, vertical = 10.dp)
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (activeSubject != null && !isWideScreen) {
-                    IconButton(onClick = { onSelectSubject(null) }) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = ScopeColors.Slate400)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 4.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (activeSubject != null && !isWideScreen) {
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .liquidGlass(cornerRadius = 20.dp, bevel = 14.dp, tintColor = ScopeColors.GlassMaterialBg, elevation = 8.dp)
+                                .clickable { onSelectSubject(null) },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = Color.White, modifier = Modifier.size(20.dp))
+                        }
+                    }
+                    if (!isWideScreen) {
+                        BrandLogo(textSize = 22)
                     }
                 }
-                if (!isWideScreen) {
-                    BrandLogo(textSize = 22)
-                }
-            }
-            if (activeSubject != null && isWideScreen) {
-                Row(
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(ScopeColors.Surface)
-                        .border(1.dp, ScopeColors.SurfaceVariant, CircleShape)
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Box(
+                if (activeSubject != null && isWideScreen) {
+                    Row(
                         modifier = Modifier
-                            .size(8.dp)
-                            .clip(CircleShape)
-                            .background(ColorUtils.parseHexColor(activeSubject.color))
-                    )
-                    Text(activeSubject.name, color = ScopeColors.Slate300, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                            .liquidGlass(
+                                cornerRadius = 20.dp,
+                                bevel = 14.dp,
+                                tintColor = ScopeColors.GlassMaterialBg,
+                                accentColor = ColorUtils.parseHexColor(activeSubject.color),
+                                elevation = 8.dp
+                            )
+                            .padding(horizontal = 16.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(8.dp)
+                                .clip(CircleShape)
+                                .background(ColorUtils.parseHexColor(activeSubject.color))
+                        )
+                        Text(activeSubject.name, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                    }
                 }
             }
         }
-        Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(ScopeColors.SurfaceVariant.copy(alpha = 0.5f)))
 
         if (activeSubject == null) {
             Box(modifier = Modifier.fillMaxSize()) {
@@ -170,13 +185,13 @@ fun DashboardScreen(
                     val columns = if (maxWidth >= 600.dp) 2 else 1
                     LazyVerticalGrid(
                         columns = GridCells.Fixed(columns),
-                        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 156.dp),
-                        horizontalArrangement = Arrangement.spacedBy(18.dp),
-                        verticalArrangement = Arrangement.spacedBy(18.dp),
+                        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 168.dp),
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(16.dp),
                         modifier = Modifier.fillMaxSize()
                     ) {
                         item(span = { GridItemSpan(columns) }) {
-                            Column(modifier = Modifier.padding(bottom = 8.dp)) {
+                            Column(modifier = Modifier.padding(bottom = 6.dp, start = 4.dp)) {
                                 Text(
                                     text = "Dashboard",
                                     color = Color.White,
@@ -184,11 +199,11 @@ fun DashboardScreen(
                                     fontWeight = FontWeight.Normal,
                                     letterSpacing = (-0.8).sp
                                 )
-                                Spacer(modifier = Modifier.height(6.dp))
+                                Spacer(modifier = Modifier.height(4.dp))
                                 Text(
                                     text = "Your progress at a glance.",
-                                    color = ScopeColors.Slate400,
-                                    fontSize = 17.sp
+                                    color = ScopeColors.Slate300.copy(alpha = 0.78f),
+                                    fontSize = 16.sp
                                 )
                             }
                         }
@@ -198,52 +213,61 @@ fun DashboardScreen(
                                 Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clip(RoundedCornerShape(32.dp))
-                                        .background(ScopeColors.Surface.copy(alpha = 0.5f))
-                                        .border(2.dp, ScopeColors.SurfaceVariant, RoundedCornerShape(32.dp))
+                                        .liquidGlass(cornerRadius = 30.dp, bevel = 22.dp, tintColor = ScopeColors.GlassMaterialBgSubtle, elevation = 12.dp)
                                         .padding(vertical = 64.dp, horizontal = 24.dp),
                                     horizontalAlignment = Alignment.CenterHorizontally
                                 ) {
                                     Box(
                                         modifier = Modifier
                                             .size(64.dp)
-                                            .clip(CircleShape)
-                                            .background(ScopeColors.SurfaceVariant),
+                                            .liquidGlass(cornerRadius = 32.dp, bevel = 16.dp, tintColor = Color.White.copy(alpha = 0.08f), elevation = 6.dp),
                                         contentAlignment = Alignment.Center
                                     ) {
-                                        Icon(Icons.Rounded.GridView, null, tint = ScopeColors.Slate600, modifier = Modifier.size(30.dp))
+                                        Icon(Icons.Rounded.GridView, null, tint = ScopeColors.Slate300, modifier = Modifier.size(30.dp))
                                     }
                                     Spacer(modifier = Modifier.height(16.dp))
-                                    Text("No subjects yet", color = ScopeColors.Slate400, fontSize = 18.sp, fontWeight = FontWeight.Medium)
-                                    Text("Create a subject to start tracking your progress", color = ScopeColors.Slate600, fontSize = 13.sp)
+                                    Text("No subjects yet", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Medium)
+                                    Text("Create a subject to start tracking your progress", color = ScopeColors.Slate400, fontSize = 13.sp)
                                 }
                             }
                         } else {
                             items(subjects, key = { it.id }) { subject ->
-                                SubjectCardView(
-                                    subject = subject,
-                                    sessions = sessions.filter { it.subjectId == subject.id },
-                                    onClick = { onSelectSubject(subject.id) }
-                                )
+                                Box(modifier = Modifier.animateItem()) {
+                                    SubjectCardView(
+                                        subject = subject,
+                                        sessions = sessions.filter { it.subjectId == subject.id },
+                                        onClick = { onSelectSubject(subject.id) }
+                                    )
+                                }
                             }
                         }
                     }
                 }
 
-                // Floating Action Button: New Subject
+                // Floating Liquid Glass Pill FAB: New Subject
                 Row(
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
-                        .padding(end = 24.dp, bottom = if (isWideScreen) 32.dp else 104.dp)
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(ScopeColors.Indigo600)
-                        .clickable { showAddSubject = true }
-                        .padding(start = 18.dp, end = 24.dp, top = 16.dp, bottom = 16.dp),
+                        .padding(end = 20.dp, bottom = if (isWideScreen) 30.dp else 108.dp)
+                        .liquidGlass(
+                            cornerRadius = 26.dp,
+                            bevel = 18.dp,
+                            tintColor = ScopeColors.Indigo600.copy(alpha = 0.72f),
+                            accentColor = ScopeColors.Indigo300,
+                            chromatic = true,
+                            elevation = 18.dp,
+                            rimAlphaScale = 1.15f
+                        )
+                        .clickable {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            showAddSubject = true
+                        }
+                        .padding(start = 18.dp, end = 22.dp, top = 15.dp, bottom = 15.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Icon(Icons.Rounded.Add, contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
-                    Text("New Subject", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                    Icon(Icons.Rounded.Add, contentDescription = null, tint = Color.White, modifier = Modifier.size(21.dp))
+                    Text("New Subject", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
         } else {
@@ -289,181 +313,133 @@ private fun SubjectCardView(
         label = "pct"
     )
 
-    Box(
+    Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(24.dp))
-            .background(ScopeColors.Surface)
-            .border(1.dp, Color.White.copy(alpha = 0.06f), RoundedCornerShape(24.dp))
-            .clickable(onClick = onClick)
-    ) {
-        // Ambient subject-colored corner glow + soft tint
-        Canvas(modifier = Modifier.matchParentSize()) {
-            drawRect(color = themeColor.copy(alpha = 0.05f))
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(themeColor.copy(alpha = 0.24f), Color.Transparent),
-                    center = Offset(size.width * 0.92f, size.height * 0.08f),
-                    radius = size.maxDimension * 0.72f
-                ),
-                center = Offset(size.width * 0.92f, size.height * 0.08f),
-                radius = size.maxDimension * 0.72f
+            .liquidGlass(
+                cornerRadius = 28.dp,
+                bevel = 22.dp,
+                tintColor = ScopeColors.GlassMaterialBg,
+                accentColor = themeColor,
+                chromatic = false,
+                elevation = 16.dp
             )
+            .clickable(onClick = onClick)
+            .padding(22.dp)
+    ) {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Top) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = subject.name,
+                    color = Color.White,
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = "${subject.tasks.size} ${if (subject.tasks.size == 1) "task" else "tasks"}",
+                    color = ScopeColors.Slate300.copy(alpha = 0.72f),
+                    fontSize = 13.sp
+                )
+            }
         }
 
-        Column(modifier = Modifier.padding(22.dp)) {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Top) {
-                Column(modifier = Modifier.weight(1f)) {
+        Spacer(modifier = Modifier.height(20.dp))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column {
+                Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
-                        text = subject.name,
-                        color = ScopeColors.Slate100,
-                        fontSize = 22.sp,
+                        text = "$animatedPct",
+                        color = Color.White,
+                        fontSize = 44.sp,
                         fontWeight = FontWeight.Normal,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        letterSpacing = (-1.5).sp
                     )
-                    Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = "${subject.tasks.size} ${if (subject.tasks.size == 1) "task" else "tasks"}",
-                        color = ScopeColors.Slate400,
-                        fontSize = 13.sp
+                        text = "%",
+                        color = ScopeColors.Slate300.copy(alpha = 0.65f),
+                        fontSize = 20.sp,
+                        modifier = Modifier.padding(bottom = 8.dp)
                     )
                 }
-            }
-
-            Spacer(modifier = Modifier.height(20.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column {
-                    Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                Spacer(modifier = Modifier.height(8.dp))
+                if (stats.remainingUnits > 0) {
+                    val (tint, contentCol, label, icon) = when (stats.efficiencyType) {
+                        EfficiencyType.HIGH -> BadgeStyle(ScopeColors.Green500.copy(alpha = 0.24f), ScopeColors.Green300, "High Efficiency", Icons.Rounded.RocketLaunch)
+                        EfficiencyType.LOW -> BadgeStyle(ScopeColors.Red500.copy(alpha = 0.24f), ScopeColors.Red300, "Low Efficiency", Icons.Rounded.Speed)
+                        EfficiencyType.MODERATE -> BadgeStyle(ScopeColors.Yellow500.copy(alpha = 0.18f), ScopeColors.Yellow300, "Moderate", Icons.Rounded.Balance)
+                    }
+                    Row(
+                        modifier = Modifier
+                            .liquidGlass(cornerRadius = 12.dp, bevel = 10.dp, tintColor = tint, accentColor = contentCol, elevation = 4.dp)
+                            .padding(horizontal = 11.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(icon, null, tint = contentCol, modifier = Modifier.size(14.dp))
                         Text(
-                            text = "$animatedPct",
-                            color = ScopeColors.Slate100,
-                            fontSize = 44.sp,
-                            fontWeight = FontWeight.Normal,
-                            letterSpacing = (-1.5).sp
-                        )
-                        Text(
-                            text = "%",
-                            color = ScopeColors.Slate500,
-                            fontSize = 20.sp,
-                            modifier = Modifier.padding(bottom = 8.dp)
+                            text = "$label (${stats.efficiencyScore}x)",
+                            color = contentCol,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold
                         )
                     }
-                    Spacer(modifier = Modifier.height(8.dp))
-                    if (stats.remainingUnits > 0) {
-                        val (bg, borderCol, contentCol, label, icon) = when (stats.efficiencyType) {
-                            EfficiencyType.HIGH -> BadgeStyle(
-                                ScopeColors.Green500.copy(alpha = 0.2f),
-                                ScopeColors.Green500.copy(alpha = 0.3f),
-                                ScopeColors.Green300,
-                                "High Efficiency",
-                                Icons.Rounded.RocketLaunch
-                            )
-                            EfficiencyType.LOW -> BadgeStyle(
-                                ScopeColors.Red500.copy(alpha = 0.2f),
-                                ScopeColors.Red500.copy(alpha = 0.3f),
-                                ScopeColors.Red300,
-                                "Low Efficiency",
-                                Icons.Rounded.Speed
-                            )
-                            EfficiencyType.MODERATE -> BadgeStyle(
-                                ScopeColors.Yellow500.copy(alpha = 0.12f),
-                                ScopeColors.Yellow500.copy(alpha = 0.25f),
-                                ScopeColors.Yellow300,
-                                "Moderate",
-                                Icons.Rounded.Balance
-                            )
-                        }
-                        Row(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(bg)
-                                .border(1.dp, borderCol, RoundedCornerShape(8.dp))
-                                .padding(horizontal = 10.dp, vertical = 5.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Icon(icon, null, tint = contentCol, modifier = Modifier.size(14.dp))
-                            Text(
-                                text = "$label (${stats.efficiencyScore}x)",
-                                color = contentCol,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Medium
-                            )
-                        }
-                    } else {
-                        Row(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(ScopeColors.Green500.copy(alpha = 0.12f))
-                                .border(1.dp, ScopeColors.Green500.copy(alpha = 0.25f), RoundedCornerShape(8.dp))
-                                .padding(horizontal = 10.dp, vertical = 5.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Icon(Icons.Rounded.CheckCircle, null, tint = ScopeColors.Green400, modifier = Modifier.size(14.dp))
-                            Text("Completed", color = ScopeColors.Green300, fontSize = 11.sp, fontWeight = FontWeight.Medium)
-                        }
-                    }
-                }
-
-                DonutProgress(percentage = stats.percentage, color = themeColor, size = 96.dp, strokeWidth = 8.dp) {
-                    Icon(
-                        imageVector = if (stats.remainingUnits == 0) Icons.Rounded.CheckCircle else Icons.Rounded.ShowChart,
-                        contentDescription = null,
-                        tint = if (stats.remainingUnits == 0) Color.White else ScopeColors.Slate400.copy(alpha = 0.6f),
-                        modifier = Modifier.size(24.dp)
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(22.dp))
-            Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.06f)))
-            Spacer(modifier = Modifier.height(14.dp))
-
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                FooterMetric(
-                    label = "TIME",
-                    value = ScopeAnalytics.formatDuration(stats.totalTimeMinutes),
-                    icon = Icons.Rounded.Schedule,
-                    modifier = Modifier.weight(1f)
-                )
-                FooterMetric(
-                    label = "AVG PACE",
-                    value = "${stats.averagePace} u/hr",
-                    icon = Icons.Rounded.Bolt,
-                    modifier = Modifier.weight(1f)
-                )
-                if (stats.nearestDeadline != null && stats.deadlineDaysLeft != null) {
-                    val isRisk = stats.deadlineStatus == "risk"
-                    FooterMetric(
-                        label = "DEADLINE",
-                        value = "${stats.deadlineDaysLeft}d left",
-                        icon = if (isRisk) Icons.Rounded.Warning else Icons.Rounded.CalendarToday,
-                        valueColor = if (isRisk) ScopeColors.Red300 else ScopeColors.Slate300,
-                        modifier = Modifier.weight(1f)
-                    )
                 } else {
-                    FooterMetric(
-                        label = "LEFT",
-                        value = "${stats.remainingUnits} units",
-                        icon = Icons.Rounded.Anchor,
-                        modifier = Modifier.weight(1f)
-                    )
+                    Row(
+                        modifier = Modifier
+                            .liquidGlass(cornerRadius = 12.dp, bevel = 10.dp, tintColor = ScopeColors.Green500.copy(alpha = 0.22f), accentColor = ScopeColors.Green400, elevation = 4.dp)
+                            .padding(horizontal = 11.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(Icons.Rounded.CheckCircle, null, tint = ScopeColors.Green300, modifier = Modifier.size(14.dp))
+                        Text("Completed", color = ScopeColors.Green300, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                    }
                 }
+            }
+
+            DonutProgress(percentage = stats.percentage, color = themeColor, size = 96.dp, strokeWidth = 8.dp) {
+                Icon(
+                    imageVector = if (stats.remainingUnits == 0) Icons.Rounded.CheckCircle else Icons.AutoMirrored.Rounded.ShowChart,
+                    contentDescription = null,
+                    tint = if (stats.remainingUnits == 0) Color.White else ScopeColors.Slate300.copy(alpha = 0.7f),
+                    modifier = Modifier.size(24.dp)
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(20.dp))
+        Box(modifier = Modifier.fillMaxWidth().height(0.8.dp).background(Color.White.copy(alpha = 0.12f)))
+        Spacer(modifier = Modifier.height(14.dp))
+
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            FooterMetric("TIME", ScopeAnalytics.formatDuration(stats.totalTimeMinutes), Icons.Rounded.Schedule, Modifier.weight(1f))
+            FooterMetric("AVG PACE", "${stats.averagePace} u/hr", Icons.Rounded.Bolt, Modifier.weight(1f))
+            if (stats.nearestDeadline != null && stats.deadlineDaysLeft != null) {
+                val isRisk = stats.deadlineStatus == "risk"
+                FooterMetric(
+                    "DEADLINE",
+                    "${stats.deadlineDaysLeft}d left",
+                    if (isRisk) Icons.Rounded.Warning else Icons.Rounded.CalendarToday,
+                    Modifier.weight(1f),
+                    valueColor = if (isRisk) ScopeColors.Red300 else ScopeColors.Slate200
+                )
+            } else {
+                FooterMetric("LEFT", "${stats.remainingUnits} units", Icons.Rounded.Anchor, Modifier.weight(1f))
             }
         }
     }
 }
 
 private data class BadgeStyle(
-    val bg: Color,
-    val border: Color,
+    val tint: Color,
     val content: Color,
     val label: String,
     val icon: androidx.compose.ui.graphics.vector.ImageVector
@@ -475,10 +451,10 @@ private fun FooterMetric(
     value: String,
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     modifier: Modifier = Modifier,
-    valueColor: Color = ScopeColors.Slate300
+    valueColor: Color = ScopeColors.Slate200
 ) {
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(3.dp)) {
-        Text(label, color = ScopeColors.Slate500, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp)
+        Text(label, color = ScopeColors.Slate400.copy(alpha = 0.85f), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             Icon(icon, null, tint = valueColor, modifier = Modifier.size(13.dp))
             Text(value, color = valueColor, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -509,8 +485,8 @@ private fun SubjectDetailView(
     val dateFmt = remember { SimpleDateFormat("MMM d, yyyy", Locale.getDefault()) }
 
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 24.dp, bottom = if (isWideScreen) 48.dp else 120.dp),
+        modifier = Modifier.fillMaxSize().imePadding(),
+        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 12.dp, bottom = if (isWideScreen) 48.dp else 132.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         item {
@@ -519,35 +495,48 @@ private fun SubjectDetailView(
                     if (isWideScreen) {
                         Row(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
+                                .clip(RoundedCornerShape(10.dp))
                                 .clickable(onClick = onBack)
                                 .padding(vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, null, tint = ScopeColors.Slate400, modifier = Modifier.size(16.dp))
-                            Text("Back to Dashboard", color = ScopeColors.Slate400, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, null, tint = ScopeColors.Slate300, modifier = Modifier.size(16.dp))
+                            Text("Back to Dashboard", color = ScopeColors.Slate300, fontSize = 13.sp, fontWeight = FontWeight.Medium)
                         }
                         Spacer(modifier = Modifier.height(6.dp))
                     }
                     Text(subject.name, color = Color.White, fontSize = 36.sp, fontWeight = FontWeight.Normal, letterSpacing = (-0.8).sp)
                 }
-                IconButton(onClick = { confirmDeleteSubject = true }) {
-                    Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete Subject", tint = ScopeColors.Slate500)
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .liquidGlass(cornerRadius = 22.dp, bevel = 14.dp, tintColor = ScopeColors.GlassMaterialBg, elevation = 6.dp)
+                        .clickable { confirmDeleteSubject = true },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete Subject", tint = ScopeColors.Slate300, modifier = Modifier.size(20.dp))
                 }
             }
         }
 
         item {
-            Button(
-                onClick = { isAddingTask = !isAddingTask },
-                shape = RoundedCornerShape(16.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = ScopeColors.Indigo600),
-                contentPadding = PaddingValues(horizontal = 24.dp, vertical = 14.dp)
+            Row(
+                modifier = Modifier
+                    .liquidGlass(
+                        cornerRadius = 20.dp,
+                        bevel = 16.dp,
+                        tintColor = ScopeColors.Indigo600.copy(alpha = 0.65f),
+                        accentColor = ScopeColors.Indigo300,
+                        elevation = 12.dp
+                    )
+                    .clickable { isAddingTask = !isAddingTask }
+                    .padding(horizontal = 22.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Icon(Icons.Rounded.Add, null, modifier = Modifier.size(20.dp))
-                Spacer(modifier = Modifier.width(8.dp))
-                Text("Add Task", fontWeight = FontWeight.Medium, fontSize = 15.sp)
+                Icon(Icons.Rounded.Add, null, tint = Color.White, modifier = Modifier.size(20.dp))
+                Text("Add Task", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
             }
         }
 
@@ -556,32 +545,30 @@ private fun SubjectDetailView(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(24.dp))
-                        .background(ScopeColors.Surface)
-                        .border(1.dp, ScopeColors.SurfaceVariant, RoundedCornerShape(24.dp))
+                        .liquidGlass(cornerRadius = 26.dp, bevel = 20.dp, tintColor = ScopeColors.GlassMaterialBgStrong, chromatic = true, elevation = 16.dp)
                         .padding(20.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Text("New Task", color = Color.White, fontSize = 18.sp)
+                        Text("New Task", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Medium)
                         IconButton(onClick = { isAddingTask = false }, modifier = Modifier.size(28.dp)) {
-                            Icon(Icons.Rounded.Close, null, tint = ScopeColors.Slate500)
+                            Icon(Icons.Rounded.Close, null, tint = ScopeColors.Slate300)
                         }
                     }
 
-                    Text("TASK NAME", color = ScopeColors.Slate500, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp)
+                    Text("TASK NAME", color = ScopeColors.Slate400, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp)
                     OutlinedTextField(
                         value = taskName,
                         onValueChange = { taskName = it },
-                        placeholder = { Text("e.g. Chapter 4 Reading", color = ScopeColors.Slate600) },
+                        placeholder = { Text("e.g. Chapter 4 Reading", color = ScopeColors.Slate500) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(14.dp),
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedContainerColor = ScopeColors.Background,
-                            unfocusedContainerColor = ScopeColors.Background,
-                            focusedBorderColor = ScopeColors.Indigo500,
-                            unfocusedBorderColor = ScopeColors.SurfaceVariant,
+                            focusedContainerColor = Color.Black.copy(alpha = 0.28f),
+                            unfocusedContainerColor = Color.Black.copy(alpha = 0.20f),
+                            focusedBorderColor = Color.White.copy(alpha = 0.45f),
+                            unfocusedBorderColor = Color.White.copy(alpha = 0.16f),
                             focusedTextColor = Color.White,
                             unfocusedTextColor = Color.White
                         )
@@ -589,45 +576,43 @@ private fun SubjectDetailView(
 
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
                         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text("TOTAL UNITS", color = ScopeColors.Slate500, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp)
+                            Text("TOTAL UNITS", color = ScopeColors.Slate400, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp)
                             OutlinedTextField(
                                 value = taskTotalStr,
                                 onValueChange = { taskTotalStr = it.filter { ch -> ch.isDigit() } },
                                 singleLine = true,
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                shape = RoundedCornerShape(12.dp),
+                                shape = RoundedCornerShape(14.dp),
                                 colors = OutlinedTextFieldDefaults.colors(
-                                    focusedContainerColor = ScopeColors.Background,
-                                    unfocusedContainerColor = ScopeColors.Background,
-                                    focusedBorderColor = ScopeColors.Indigo500,
-                                    unfocusedBorderColor = ScopeColors.SurfaceVariant,
+                                    focusedContainerColor = Color.Black.copy(alpha = 0.28f),
+                                    unfocusedContainerColor = Color.Black.copy(alpha = 0.20f),
+                                    focusedBorderColor = Color.White.copy(alpha = 0.45f),
+                                    unfocusedBorderColor = Color.White.copy(alpha = 0.16f),
                                     focusedTextColor = Color.White,
                                     unfocusedTextColor = Color.White
                                 )
                             )
                         }
                         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text("TYPE", color = ScopeColors.Slate500, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp)
+                            Text("TYPE", color = ScopeColors.Slate400, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp)
                             Box {
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .height(56.dp)
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(ScopeColors.Background)
-                                        .border(1.dp, ScopeColors.SurfaceVariant, RoundedCornerShape(12.dp))
+                                        .liquidGlass(cornerRadius = 14.dp, bevel = 12.dp, tintColor = Color.Black.copy(alpha = 0.24f), elevation = 0.dp)
                                         .clickable { unitMenuExpanded = true }
                                         .padding(horizontal = 14.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
                                     Text(taskUnitType.label, color = Color.White, fontSize = 14.sp)
-                                    Icon(Icons.Rounded.Layers, null, tint = ScopeColors.Slate500, modifier = Modifier.size(16.dp))
+                                    Icon(Icons.Rounded.Layers, null, tint = ScopeColors.Slate300, modifier = Modifier.size(16.dp))
                                 }
                                 DropdownMenu(
                                     expanded = unitMenuExpanded,
                                     onDismissRequest = { unitMenuExpanded = false },
-                                    modifier = Modifier.background(ScopeColors.Surface)
+                                    modifier = Modifier.background(ScopeColors.SurfaceModal)
                                 ) {
                                     UnitType.entries.forEach { t ->
                                         DropdownMenuItem(
@@ -643,23 +628,18 @@ private fun SubjectDetailView(
                         }
                     }
 
-                    Text("TARGET DATE (OPTIONAL)", color = ScopeColors.Slate500, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp)
+                    Text("TARGET DATE (OPTIONAL)", color = ScopeColors.Slate400, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(ScopeColors.Background)
-                            .border(1.dp, ScopeColors.SurfaceVariant, RoundedCornerShape(12.dp))
+                            .liquidGlass(cornerRadius = 14.dp, bevel = 12.dp, tintColor = Color.Black.copy(alpha = 0.24f), elevation = 0.dp)
                             .clickable {
                                 val cal = Calendar.getInstance()
                                 if (taskDeadlineMs != null) cal.timeInMillis = taskDeadlineMs!!
                                 DatePickerDialog(
                                     context,
                                     { _, y, m, d ->
-                                        val chosen = Calendar.getInstance().apply {
-                                            set(y, m, d, 23, 59, 59)
-                                        }
-                                        taskDeadlineMs = chosen.timeInMillis
+                                        taskDeadlineMs = Calendar.getInstance().apply { set(y, m, d, 23, 59, 59) }.timeInMillis
                                     },
                                     cal.get(Calendar.YEAR),
                                     cal.get(Calendar.MONTH),
@@ -672,24 +652,19 @@ private fun SubjectDetailView(
                     ) {
                         Text(
                             text = taskDeadlineMs?.let { dateFmt.format(Date(it)) } ?: "Pick a target date",
-                            color = if (taskDeadlineMs != null) Color.White else ScopeColors.Slate500,
+                            color = if (taskDeadlineMs != null) Color.White else ScopeColors.Slate400,
                             fontSize = 14.sp
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                             if (taskDeadlineMs != null) {
-                                Icon(
-                                    Icons.Rounded.Close,
-                                    contentDescription = "Clear date",
-                                    tint = ScopeColors.Slate500,
-                                    modifier = Modifier.size(16.dp).clickable { taskDeadlineMs = null }
-                                )
+                                Icon(Icons.Rounded.Close, "Clear date", tint = ScopeColors.Slate300, modifier = Modifier.size(16.dp).clickable { taskDeadlineMs = null })
                             }
-                            Icon(Icons.Rounded.CalendarToday, null, tint = ScopeColors.Slate500, modifier = Modifier.size(16.dp))
+                            Icon(Icons.Rounded.CalendarToday, null, tint = ScopeColors.Slate300, modifier = Modifier.size(16.dp))
                         }
                     }
 
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                        TextButton(onClick = { isAddingTask = false }) { Text("Cancel", color = ScopeColors.Slate400) }
+                        TextButton(onClick = { isAddingTask = false }) { Text("Cancel", color = ScopeColors.Slate300) }
                         Spacer(modifier = Modifier.width(8.dp))
                         Button(
                             onClick = {
@@ -701,10 +676,10 @@ private fun SubjectDetailView(
                                     isAddingTask = false
                                 }
                             },
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(14.dp),
                             colors = ButtonDefaults.buttonColors(containerColor = ScopeColors.Indigo600)
                         ) {
-                            Text("Add Task", color = Color.White, fontWeight = FontWeight.Medium)
+                            Text("Add Task", color = Color.White, fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }
@@ -716,26 +691,26 @@ private fun SubjectDetailView(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(32.dp))
-                        .background(ScopeColors.Surface)
-                        .border(1.dp, ScopeColors.SurfaceVariant, RoundedCornerShape(32.dp))
+                        .liquidGlass(cornerRadius = 30.dp, bevel = 20.dp, tintColor = ScopeColors.GlassMaterialBgSubtle, elevation = 10.dp)
                         .padding(vertical = 56.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Icon(Icons.Rounded.Layers, null, tint = ScopeColors.Slate700, modifier = Modifier.size(44.dp))
+                    Icon(Icons.Rounded.Layers, null, tint = ScopeColors.Slate400, modifier = Modifier.size(44.dp))
                     Spacer(modifier = Modifier.height(10.dp))
-                    Text("No tasks yet", color = ScopeColors.Slate400, fontWeight = FontWeight.Medium)
-                    Text("Add one manually.", color = ScopeColors.Slate500, fontSize = 13.sp)
+                    Text("No tasks yet", color = Color.White, fontWeight = FontWeight.Medium)
+                    Text("Add one manually.", color = ScopeColors.Slate400, fontSize = 13.sp)
                 }
             }
         } else {
             items(subject.tasks, key = { it.id }) { task ->
-                TaskItemCard(
-                    task = task,
-                    averagePace = subjectPace,
-                    onUpdate = onUpdateTask,
-                    onDelete = { onDeleteTask(task.id) }
-                )
+                Box(modifier = Modifier.animateItem()) {
+                    TaskItemCard(
+                        task = task,
+                        averagePace = subjectPace,
+                        onUpdate = onUpdateTask,
+                        onDelete = { onDeleteTask(task.id) }
+                    )
+                }
             }
         }
     }
@@ -743,17 +718,16 @@ private fun SubjectDetailView(
     if (confirmDeleteSubject) {
         AlertDialog(
             onDismissRequest = { confirmDeleteSubject = false },
-            containerColor = ScopeColors.Surface,
+            containerColor = ScopeColors.SurfaceModal,
             title = { Text("Delete Subject?", color = Color.White) },
-            text = { Text("Are you sure? This will delete all tracked data for \"${subject.name}\".", color = ScopeColors.Slate400) },
+            text = { Text("Are you sure? This will delete all tracked data for \"${subject.name}\".", color = ScopeColors.Slate300) },
             confirmButton = {
-                TextButton(onClick = {
-                    confirmDeleteSubject = false
-                    onDeleteSubject()
-                }) { Text("Delete", color = ScopeColors.Red400, fontWeight = FontWeight.Bold) }
+                TextButton(onClick = { confirmDeleteSubject = false; onDeleteSubject() }) {
+                    Text("Delete", color = ScopeColors.Red400, fontWeight = FontWeight.Bold)
+                }
             },
             dismissButton = {
-                TextButton(onClick = { confirmDeleteSubject = false }) { Text("Cancel", color = ScopeColors.Slate400) }
+                TextButton(onClick = { confirmDeleteSubject = false }) { Text("Cancel", color = ScopeColors.Slate300) }
             }
         )
     }
@@ -805,32 +779,34 @@ private fun TaskItemCard(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(ScopeColors.Surface)
-            .border(1.dp, ScopeColors.SurfaceVariant.copy(alpha = 0.6f), RoundedCornerShape(16.dp))
-            .alpha(if (isComplete) 0.78f else 1f)
+            .liquidGlass(
+                cornerRadius = 22.dp,
+                bevel = 16.dp,
+                tintColor = if (flash) ScopeColors.Green500.copy(alpha = 0.28f) else ScopeColors.GlassMaterialBg,
+                accentColor = if (isComplete) ScopeColors.Green500 else barColor.copy(alpha = 0.4f),
+                elevation = 10.dp
+            )
+            .alpha(if (isComplete) 0.80f else 1f)
+            .clip(RoundedCornerShape(22.dp))
     ) {
-        if (flash) {
-            Box(modifier = Modifier.matchParentSize().background(ScopeColors.Green500.copy(alpha = 0.2f)))
-        }
-
         Column(modifier = Modifier.padding(18.dp)) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Top) {
                 Text(
                     text = task.name,
-                    color = if (isComplete) ScopeColors.Slate500 else ScopeColors.Slate200,
+                    color = if (isComplete) ScopeColors.Slate400 else Color.White,
                     fontSize = 16.sp,
+                    fontWeight = FontWeight.Medium,
                     textDecoration = if (isComplete) TextDecoration.LineThrough else TextDecoration.None,
                     modifier = Modifier.weight(1f)
                 )
                 IconButton(onClick = { confirmDelete = true }, modifier = Modifier.size(28.dp)) {
-                    Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete task", tint = ScopeColors.Slate600, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete task", tint = ScopeColors.Slate400, modifier = Modifier.size(18.dp))
                 }
             }
 
             Spacer(modifier = Modifier.height(4.dp))
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("${task.completedUnits}", color = ScopeColors.Slate200, fontWeight = FontWeight.Medium, fontSize = 14.sp)
+                Text("${task.completedUnits}", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
                 Text("/", color = ScopeColors.Slate400, fontSize = 14.sp)
                 BasicTextField(
                     value = localTotalText,
@@ -844,51 +820,48 @@ private fun TaskItemCard(
                     },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    textStyle = TextStyle(color = ScopeColors.Slate300, fontSize = 14.sp, fontWeight = FontWeight.Medium),
-                    cursorBrush = SolidColor(ScopeColors.Indigo400),
+                    textStyle = TextStyle(color = ScopeColors.Slate200, fontSize = 14.sp, fontWeight = FontWeight.Medium),
+                    cursorBrush = SolidColor(ScopeColors.Indigo300),
                     modifier = Modifier.width(52.dp)
                 )
-                Text(task.unitType.label.lowercase(), color = ScopeColors.Slate400, fontSize = 14.sp)
+                Text(task.unitType.label.lowercase(), color = ScopeColors.Slate300.copy(alpha = 0.8f), fontSize = 14.sp)
             }
 
             Spacer(modifier = Modifier.height(14.dp))
             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                 Row(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp))
-                        .background(ScopeColors.SurfaceVariant.copy(alpha = 0.35f))
+                        .liquidGlass(cornerRadius = 12.dp, bevel = 10.dp, tintColor = Color.Black.copy(alpha = 0.24f), elevation = 0.dp)
                         .padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Icon(Icons.Rounded.Schedule, null, tint = ScopeColors.Slate500, modifier = Modifier.size(16.dp))
+                    Icon(Icons.Rounded.Schedule, null, tint = ScopeColors.Slate300, modifier = Modifier.size(16.dp))
                     Column {
-                        Text("Time Spent (min)", color = ScopeColors.Slate500, fontSize = 9.sp)
-                        Text("${task.timeSpentMinutes}", color = ScopeColors.Slate300, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                        Text("Time Spent (min)", color = ScopeColors.Slate400, fontSize = 9.sp)
+                        Text("${task.timeSpentMinutes}", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
 
                 if (estimated != null) {
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(ScopeColors.Indigo500.copy(alpha = 0.12f))
-                            .border(1.dp, ScopeColors.Indigo500.copy(alpha = 0.25f), RoundedCornerShape(8.dp))
+                            .liquidGlass(cornerRadius = 12.dp, bevel = 10.dp, tintColor = ScopeColors.Indigo500.copy(alpha = 0.24f), accentColor = ScopeColors.Indigo300, elevation = 4.dp)
                             .padding(horizontal = 12.dp, vertical = 6.dp)
                     ) {
-                        Text("Est: $estimated", color = ScopeColors.Indigo300, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                        Text("Est: $estimated", color = ScopeColors.Indigo200, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
             }
         }
 
-        // Dynamic progress bar along the bottom edge
+        // Dynamic glowing meniscus progress bar along bottom edge
         Box(
             modifier = Modifier
                 .align(Alignment.BottomStart)
                 .fillMaxWidth()
                 .height(4.dp)
-                .background(ScopeColors.SurfaceVariant)
+                .background(Color.White.copy(alpha = 0.08f))
         ) {
             Box(
                 modifier = Modifier
@@ -902,17 +875,16 @@ private fun TaskItemCard(
     if (confirmDelete) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
-            containerColor = ScopeColors.Surface,
+            containerColor = ScopeColors.SurfaceModal,
             title = { Text("Remove Task?", color = Color.White) },
-            text = { Text("Are you sure you want to remove \"${task.name}\"?", color = ScopeColors.Slate400) },
+            text = { Text("Are you sure you want to remove \"${task.name}\"?", color = ScopeColors.Slate300) },
             confirmButton = {
-                TextButton(onClick = {
-                    confirmDelete = false
-                    onDelete()
-                }) { Text("Delete", color = ScopeColors.Red400, fontWeight = FontWeight.Bold) }
+                TextButton(onClick = { confirmDelete = false; onDelete() }) {
+                    Text("Delete", color = ScopeColors.Red400, fontWeight = FontWeight.Bold)
+                }
             },
             dismissButton = {
-                TextButton(onClick = { confirmDelete = false }) { Text("Cancel", color = ScopeColors.Slate400) }
+                TextButton(onClick = { confirmDelete = false }) { Text("Cancel", color = ScopeColors.Slate300) }
             }
         )
     }
@@ -930,56 +902,57 @@ private fun CreateSubjectDialog(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(30.dp))
-                .background(ScopeColors.Surface)
-                .border(1.dp, ScopeColors.SurfaceVariant, RoundedCornerShape(30.dp))
+                .liquidGlass(
+                    cornerRadius = 32.dp,
+                    bevel = 22.dp,
+                    tintColor = ScopeColors.GlassMaterialBgStrong,
+                    accentColor = ColorUtils.parseHexColor(colorHex),
+                    chromatic = true,
+                    elevation = 24.dp
+                )
                 .padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp)
         ) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text("Create Subject", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Normal)
                 IconButton(onClick = onDismiss, modifier = Modifier.size(30.dp)) {
-                    Icon(Icons.Rounded.Close, contentDescription = "Close", tint = ScopeColors.Slate500)
+                    Icon(Icons.Rounded.Close, contentDescription = "Close", tint = ScopeColors.Slate300)
                 }
             }
 
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("SUBJECT NAME", color = ScopeColors.Slate500, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                Text("SUBJECT NAME", color = ScopeColors.Slate400, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
-                    placeholder = { Text("e.g. Quantum Physics", color = ScopeColors.Slate600) },
+                    placeholder = { Text("e.g. Quantum Physics", color = ScopeColors.Slate500) },
                     singleLine = true,
                     shape = RoundedCornerShape(16.dp),
                     modifier = Modifier.fillMaxWidth(),
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = ScopeColors.Background,
-                        unfocusedContainerColor = ScopeColors.Background,
-                        focusedBorderColor = ScopeColors.Indigo500,
-                        unfocusedBorderColor = ScopeColors.SurfaceVariant,
+                        focusedContainerColor = Color.Black.copy(alpha = 0.28f),
+                        unfocusedContainerColor = Color.Black.copy(alpha = 0.20f),
+                        focusedBorderColor = Color.White.copy(alpha = 0.45f),
+                        unfocusedBorderColor = Color.White.copy(alpha = 0.16f),
                         focusedTextColor = Color.White,
                         unfocusedTextColor = Color.White
                     )
                 )
             }
 
-            ScopeColorPicker(
-                selectedColor = colorHex,
-                onSelect = { colorHex = it },
-                subjectName = name
-            )
+            ScopeColorPicker(selectedColor = colorHex, onSelect = { colorHex = it }, subjectName = name)
 
             Button(
                 onClick = { onCreate(name, colorHex) },
                 enabled = name.isNotBlank(),
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(18.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = ScopeColors.Indigo600,
-                    disabledContainerColor = ScopeColors.Indigo600.copy(alpha = 0.4f)
+                    disabledContainerColor = ScopeColors.Indigo600.copy(alpha = 0.35f)
                 ),
                 modifier = Modifier.fillMaxWidth().height(54.dp)
             ) {
-                Text("Create Subject", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                Text("Create Subject", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
             }
         }
     }

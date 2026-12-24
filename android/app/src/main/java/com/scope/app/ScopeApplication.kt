@@ -9,6 +9,7 @@ class ScopeApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         createNotificationChannels()
+        FocusTimerService.recoverState(this)
     }
 
     private fun createNotificationChannels() {

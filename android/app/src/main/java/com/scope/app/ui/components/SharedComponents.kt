@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -47,7 +46,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -70,16 +68,21 @@ fun BrandLogo(modifier: Modifier = Modifier, textSize: Int = 22) {
     ) {
         Box(
             modifier = Modifier
-                .size(38.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(ScopeColors.SurfaceVariant)
-                .border(1.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(12.dp)),
+                .size(40.dp)
+                .liquidGlass(
+                    cornerRadius = 13.dp,
+                    bevel = 14.dp,
+                    tintColor = ScopeColors.GlassMaterialBg,
+                    accentColor = ScopeColors.Indigo500,
+                    chromatic = true,
+                    elevation = 10.dp
+                ),
             contentAlignment = Alignment.Center
         ) {
             Icon(
                 imageVector = Icons.Rounded.Layers,
                 contentDescription = "Scope logo",
-                tint = ScopeColors.Slate200,
+                tint = Color.White,
                 modifier = Modifier.size(20.dp)
             )
         }
@@ -94,36 +97,8 @@ fun BrandLogo(modifier: Modifier = Modifier, textSize: Int = 22) {
 }
 
 @Composable
-fun AmbientBackground(modifier: Modifier = Modifier) {
-    Canvas(modifier = modifier.fillMaxSize()) {
-        drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(Color(0xFF312E81).copy(alpha = 0.22f), Color.Transparent),
-                center = Offset(size.width * 0.05f, size.height * 0.05f),
-                radius = size.maxDimension * 0.55f
-            ),
-            radius = size.maxDimension * 0.55f,
-            center = Offset(size.width * 0.05f, size.height * 0.05f)
-        )
-        drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(Color(0xFF581C87).copy(alpha = 0.18f), Color.Transparent),
-                center = Offset(size.width * 0.95f, size.height * 0.92f),
-                radius = size.maxDimension * 0.55f
-            ),
-            radius = size.maxDimension * 0.55f,
-            center = Offset(size.width * 0.95f, size.height * 0.92f)
-        )
-        drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(Color(0xFF1E3A8A).copy(alpha = 0.16f), Color.Transparent),
-                center = Offset(size.width * 0.85f, size.height * 0.28f),
-                radius = size.maxDimension * 0.38f
-            ),
-            radius = size.maxDimension * 0.38f,
-            center = Offset(size.width * 0.85f, size.height * 0.28f)
-        )
-    }
+fun AmbientBackground(modifier: Modifier = Modifier, dimmed: Boolean = false) {
+    LiquidGlassAmbientBackdrop(modifier = modifier, dimmed = dimmed)
 }
 
 @Composable
@@ -148,8 +123,9 @@ fun DonutProgress(
             val strokePx = strokeWidth.toPx()
             val inset = strokePx / 2f
             val arcSize = Size(this.size.width - strokePx, this.size.height - strokePx)
+            // Glassy recessed track ring
             drawArc(
-                color = Color.White.copy(alpha = 0.08f),
+                color = Color.White.copy(alpha = 0.09f),
                 startAngle = 0f,
                 sweepAngle = 360f,
                 useCenter = false,
@@ -157,15 +133,26 @@ fun DonutProgress(
                 size = arcSize,
                 style = Stroke(width = strokePx)
             )
+            // Luminous progress arc with subtle outer bloom
             if (animated > 0f) {
+                val sweep = (animated / 100f) * 360f
                 drawArc(
-                    color = color,
+                    color = color.copy(alpha = 0.25f),
                     startAngle = -90f,
-                    sweepAngle = (animated / 100f) * 360f,
+                    sweepAngle = sweep,
                     useCenter = false,
                     topLeft = Offset(inset, inset),
                     size = arcSize,
-                    style = Stroke(width = strokePx, cap = StrokeCap.Butt)
+                    style = Stroke(width = strokePx + 5f, cap = StrokeCap.Round)
+                )
+                drawArc(
+                    color = color,
+                    startAngle = -90f,
+                    sweepAngle = sweep,
+                    useCenter = false,
+                    topLeft = Offset(inset, inset),
+                    size = arcSize,
+                    style = Stroke(width = strokePx, cap = StrokeCap.Round)
                 )
             }
         }
@@ -195,16 +182,20 @@ fun ScopeColorPicker(
         ) {
             Text(
                 text = "SUBJECT COLOR",
-                color = ScopeColors.Slate500,
+                color = ScopeColors.Slate400,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = 1.sp
             )
             Row(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(ScopeColors.Indigo500.copy(alpha = 0.12f))
-                    .border(1.dp, ScopeColors.Indigo500.copy(alpha = 0.25f), RoundedCornerShape(8.dp))
+                    .liquidGlass(
+                        cornerRadius = 10.dp,
+                        bevel = 10.dp,
+                        tintColor = ScopeColors.Indigo500.copy(alpha = 0.20f),
+                        accentColor = ScopeColors.Indigo400,
+                        elevation = 4.dp
+                    )
                     .clickable { onSelect(ColorUtils.suggestColor(subjectName)) }
                     .padding(horizontal = 10.dp, vertical = 5.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -213,12 +204,12 @@ fun ScopeColorPicker(
                 Icon(
                     imageVector = Icons.Rounded.AutoAwesome,
                     contentDescription = null,
-                    tint = ScopeColors.Indigo400,
+                    tint = ScopeColors.Indigo200,
                     modifier = Modifier.size(13.dp)
                 )
                 Text(
                     text = "SUGGEST",
-                    color = ScopeColors.Indigo400,
+                    color = ScopeColors.Indigo200,
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Bold,
                     letterSpacing = 0.8.sp
@@ -238,8 +229,8 @@ fun ScopeColorPicker(
                         .clip(CircleShape)
                         .background(ColorUtils.parseHexColor(hex))
                         .then(
-                            if (isSelected) Modifier.border(2.5.dp, ScopeColors.Slate300, CircleShape)
-                            else Modifier
+                            if (isSelected) Modifier.border(2.5.dp, Color.White, CircleShape)
+                            else Modifier.border(1.dp, Color.White.copy(alpha = 0.22f), CircleShape)
                         )
                         .clickable { onSelect(hex) }
                 )
@@ -248,9 +239,12 @@ fun ScopeColorPicker(
             Box(
                 modifier = Modifier
                     .size(32.dp)
-                    .clip(CircleShape)
-                    .background(if (isCustom) ColorUtils.parseHexColor(selectedColor) else ScopeColors.SurfaceVariant)
-                    .border(2.dp, ScopeColors.Slate700, CircleShape)
+                    .liquidGlass(
+                        cornerRadius = 16.dp,
+                        bevel = 12.dp,
+                        tintColor = if (isCustom) ColorUtils.parseHexColor(selectedColor) else ScopeColors.GlassMaterialBg,
+                        elevation = 4.dp
+                    )
                     .clickable { showCustomDialog = true },
                 contentAlignment = Alignment.Center
             ) {
@@ -258,7 +252,7 @@ fun ScopeColorPicker(
                     Icon(
                         imageVector = Icons.Rounded.Add,
                         contentDescription = "Custom color",
-                        tint = ScopeColors.Slate400,
+                        tint = ScopeColors.Slate200,
                         modifier = Modifier.size(16.dp)
                     )
                 }
@@ -266,7 +260,7 @@ fun ScopeColorPicker(
         }
 
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("HEX", color = ScopeColors.Slate500, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            Text("HEX", color = ScopeColors.Slate400, fontSize = 11.sp, fontWeight = FontWeight.Bold)
             OutlinedTextField(
                 value = selectedColor.uppercase(),
                 onValueChange = { value ->
@@ -280,12 +274,12 @@ fun ScopeColorPicker(
                     fontFamily = FontFamily.Monospace
                 ),
                 colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = ScopeColors.Background,
-                    unfocusedContainerColor = ScopeColors.Background,
-                    focusedBorderColor = ScopeColors.Slate700,
-                    unfocusedBorderColor = ScopeColors.SurfaceVariant
+                    focusedContainerColor = Color.Black.copy(alpha = 0.28f),
+                    unfocusedContainerColor = Color.Black.copy(alpha = 0.22f),
+                    focusedBorderColor = Color.White.copy(alpha = 0.45f),
+                    unfocusedBorderColor = Color.White.copy(alpha = 0.16f)
                 ),
-                shape = RoundedCornerShape(10.dp),
+                shape = RoundedCornerShape(12.dp),
                 modifier = Modifier.width(120.dp)
             )
         }
@@ -294,27 +288,34 @@ fun ScopeColorPicker(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(Color(0xFF78350F).copy(alpha = 0.25f))
-                    .border(1.dp, Color(0xFF78350F).copy(alpha = 0.6f), RoundedCornerShape(14.dp))
+                    .liquidGlass(
+                        cornerRadius = 16.dp,
+                        bevel = 14.dp,
+                        tintColor = Color(0xFF78350F).copy(alpha = 0.30f),
+                        accentColor = ScopeColors.Amber500,
+                        elevation = 6.dp
+                    )
                     .padding(12.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.Top
             ) {
-                Icon(Icons.Rounded.Warning, null, tint = ScopeColors.Amber500, modifier = Modifier.size(18.dp))
+                Icon(Icons.Rounded.Warning, null, tint = ScopeColors.Amber400, modifier = Modifier.size(18.dp))
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Low Visibility Warning", color = ScopeColors.Amber400, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    Text("Low Visibility Warning", color = ScopeColors.Amber200, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                     Text(
                         "This color is too dark. It may be hard to see against the dashboard background.",
-                        color = ScopeColors.Amber200.copy(alpha = 0.75f),
+                        color = ScopeColors.Amber200.copy(alpha = 0.78f),
                         fontSize = 11.sp,
                         lineHeight = 15.sp
                     )
                     Row(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(ScopeColors.Amber500.copy(alpha = 0.2f))
-                            .border(1.dp, ScopeColors.Amber500.copy(alpha = 0.3f), RoundedCornerShape(8.dp))
+                            .liquidGlass(
+                                cornerRadius = 10.dp,
+                                bevel = 10.dp,
+                                tintColor = ScopeColors.Amber500.copy(alpha = 0.24f),
+                                elevation = 4.dp
+                            )
                             .clickable { onSelect(suggestedFix) }
                             .padding(horizontal = 10.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -339,10 +340,14 @@ fun ScopeColorPicker(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(24.dp))
-                    .background(ScopeColors.Surface)
-                    .border(1.dp, ScopeColors.SurfaceVariant, RoundedCornerShape(24.dp))
-                    .padding(20.dp),
+                    .liquidGlass(
+                        cornerRadius = 28.dp,
+                        bevel = 22.dp,
+                        tintColor = ScopeColors.GlassMaterialBgStrong,
+                        chromatic = true,
+                        elevation = 20.dp
+                    )
+                    .padding(22.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Text("Custom Color", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Medium)
@@ -350,25 +355,28 @@ fun ScopeColorPicker(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(52.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(Color(r.roundToInt(), g.roundToInt(), b.roundToInt()))
-                        .border(1.dp, Color.White.copy(alpha = 0.15f), RoundedCornerShape(14.dp)),
+                        .liquidGlass(
+                            cornerRadius = 16.dp,
+                            bevel = 14.dp,
+                            tintColor = Color(r.roundToInt(), g.roundToInt(), b.roundToInt()),
+                            elevation = 6.dp
+                        ),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(previewHex.uppercase(), color = Color.White, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
                 }
                 Text("Red (${r.roundToInt()})", color = ScopeColors.Red300, fontSize = 12.sp)
-                Slider(value = r, onValueChange = { r = it }, valueRange = 0f..255f, colors = SliderDefaults.colors(thumbColor = ScopeColors.Red500, activeTrackColor = ScopeColors.Red500))
+                Slider(value = r, onValueChange = { r = it }, valueRange = 0f..255f, colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = ScopeColors.Red500))
                 Text("Green (${g.roundToInt()})", color = ScopeColors.Green300, fontSize = 12.sp)
-                Slider(value = g, onValueChange = { g = it }, valueRange = 0f..255f, colors = SliderDefaults.colors(thumbColor = ScopeColors.Green500, activeTrackColor = ScopeColors.Green500))
+                Slider(value = g, onValueChange = { g = it }, valueRange = 0f..255f, colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = ScopeColors.Green500))
                 Text("Blue (${b.roundToInt()})", color = ScopeColors.Blue400, fontSize = 12.sp)
-                Slider(value = b, onValueChange = { b = it }, valueRange = 0f..255f, colors = SliderDefaults.colors(thumbColor = ScopeColors.Blue500, activeTrackColor = ScopeColors.Blue500))
+                Slider(value = b, onValueChange = { b = it }, valueRange = 0f..255f, colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = ScopeColors.Blue500))
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    TextButton(onClick = { showCustomDialog = false }) { Text("Cancel", color = ScopeColors.Slate400) }
+                    TextButton(onClick = { showCustomDialog = false }) { Text("Cancel", color = ScopeColors.Slate300) }
                     TextButton(onClick = {
                         onSelect(previewHex)
                         showCustomDialog = false
-                    }) { Text("Apply", color = ScopeColors.Indigo300, fontWeight = FontWeight.Bold) }
+                    }) { Text("Apply", color = ScopeColors.Indigo200, fontWeight = FontWeight.Bold) }
                 }
             }
         }

@@ -23,7 +23,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -43,6 +42,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.Logout
+import androidx.compose.material.icons.automirrored.rounded.ShowChart
+import androidx.compose.material.icons.automirrored.rounded.TrendingDown
+import androidx.compose.material.icons.automirrored.rounded.TrendingUp
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Check
@@ -59,10 +61,7 @@ import androidx.compose.material.icons.rounded.Psychology
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Share
-import androidx.compose.material.icons.rounded.ShowChart
 import androidx.compose.material.icons.rounded.Star
-import androidx.compose.material.icons.rounded.TrendingDown
-import androidx.compose.material.icons.rounded.TrendingUp
 import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -118,6 +117,7 @@ import com.scope.app.data.ScopeAnalytics
 import com.scope.app.data.Subject
 import com.scope.app.data.buildExportBackupJson
 import com.scope.app.service.AlarmSynthesizer
+import com.scope.app.ui.components.liquidGlass
 import com.scope.app.ui.theme.ScopeColors
 import com.scope.app.util.ColorUtils
 import java.io.File
@@ -154,7 +154,7 @@ fun StatisticsScreen(
     onRestore: () -> Unit
 ) {
     val context = LocalContext.current
-    var activeTab by remember { mutableStateOf(0) } // 0 = Overview, 1 = Timeline
+    var activeTab by remember { mutableStateOf(0) }
     var showLogModal by remember { mutableStateOf(false) }
     var editingSession by remember { mutableStateOf<FocusSession?>(null) }
     var showSettings by remember { mutableStateOf(false) }
@@ -163,19 +163,16 @@ fun StatisticsScreen(
     var showFullHistory by remember { mutableStateOf(false) }
     var deleteConfirmSessionId by remember { mutableStateOf<String?>(null) }
 
-    // Calendar month viewing state
     val nowCal = remember { Calendar.getInstance() }
     var viewYear by remember { mutableIntStateOf(nowCal.get(Calendar.YEAR)) }
     var viewMonth by remember { mutableIntStateOf(nowCal.get(Calendar.MONTH)) }
     var showMonthNav by remember { mutableStateOf(false) }
     var selectedCalDay by remember { mutableStateOf<CalendarDay?>(null) }
 
-    // SAF launchers for local JSON export/import
     val saveJsonLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) {
             try {
-                val json = buildExportBackupJson(subjects, sessions)
-                context.contentResolver.openOutputStream(uri)?.use { it.write(json.toByteArray(Charsets.UTF_8)) }
+                context.contentResolver.openOutputStream(uri)?.use { it.write(buildExportBackupJson(subjects, sessions).toByteArray(Charsets.UTF_8)) }
                 Toast.makeText(context, "Backup saved!", Toast.LENGTH_SHORT).show()
                 showBackupModal = false
             } catch (e: Exception) {
@@ -188,262 +185,199 @@ fun StatisticsScreen(
         if (uri != null) {
             try {
                 val json = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } ?: ""
-                val ok = onImportJson(json)
-                if (!ok) {
-                    Toast.makeText(context, "Invalid backup file format.", Toast.LENGTH_SHORT).show()
-                } else {
-                    showBackupModal = false
-                }
+                if (onImportJson(json)) showBackupModal = false
+                else Toast.makeText(context, "Invalid backup file format.", Toast.LENGTH_SHORT).show()
             } catch (e: Exception) {
                 Toast.makeText(context, "Failed to parse JSON file.", Toast.LENGTH_SHORT).show()
             }
         }
     }
 
-    // Derived analytics
     val todayStart = remember(sessions) { ScopeAnalytics.startOfDayMs() }
     val weekStart = remember(sessions) { ScopeAnalytics.startOfWeekMondayMs() }
     val todayHours = remember(sessions) { ScopeAnalytics.round1(sessions.filter { it.timestamp >= todayStart }.sumOf { it.durationMinutes } / 60.0) }
     val weekHours = remember(sessions) { ScopeAnalytics.round1(sessions.filter { it.timestamp >= weekStart }.sumOf { it.durationMinutes } / 60.0) }
     val totalHours = remember(sessions) { ScopeAnalytics.round1(sessions.sumOf { it.durationMinutes } / 60.0) }
     val retention = remember(sessions) { ScopeAnalytics.calculateRetention(sessions) }
-    val activityIndex = remember(sessions, subjects, settings.topperBase) {
-        ScopeAnalytics.calculateActivityIndex(sessions, subjects, settings.topperBase)
-    }
+    val activityIndex = remember(sessions, subjects, settings.topperBase) { ScopeAnalytics.calculateActivityIndex(sessions, subjects, settings.topperBase) }
     val history7d = remember(sessions) { ScopeAnalytics.calculateLast7DaysHistory(sessions) }
     val productiveHours = remember(sessions) { ScopeAnalytics.calculateProductiveHours(sessions) }
     val peakHour = remember(productiveHours) { productiveHours.maxByOrNull { it.hours }?.takeIf { it.hours > 0.0 } }
-    val calendarDays = remember(viewYear, viewMonth, sessions) {
-        ScopeAnalytics.calculateCalendarMonth(viewYear, viewMonth, sessions)
-    }
+    val calendarDays = remember(viewYear, viewMonth, sessions) { ScopeAnalytics.calculateCalendarMonth(viewYear, viewMonth, sessions) }
     val streak = remember(sessions) { ScopeAnalytics.calculateCurrentStreak(sessions) }
     val easterEgg = remember(streak) { ScopeAnalytics.calculateStreakEasterEgg(streak) }
     val distribution = remember(sessions, subjects) { ScopeAnalytics.calculateDistribution(sessions, subjects) }
     val speeds = remember(sessions, subjects) { ScopeAnalytics.calculateSubjectSpeeds(sessions, subjects) }
 
     val monthName = remember(viewYear, viewMonth) {
-        val c = Calendar.getInstance().apply { set(viewYear, viewMonth, 1) }
-        SimpleDateFormat("MMMM yyyy", Locale.getDefault()).format(c.time)
+        SimpleDateFormat("MMMM yyyy", Locale.getDefault()).format(Calendar.getInstance().apply { set(viewYear, viewMonth, 1) }.time)
     }
     val shortMonth = remember { SimpleDateFormat("MMM", Locale.getDefault()).format(Date()).uppercase() }
 
-    Column(modifier = Modifier.fillMaxSize().background(ScopeColors.Background)) {
-        // Header + Tabs
+    Column(modifier = Modifier.fillMaxSize()) {
+        // Glass Header + Floating Segmented Tab Pill
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(ScopeColors.Background.copy(alpha = 0.85f))
                 .statusBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text("Statistics", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 4.dp))
+                Row(
+                    modifier = Modifier
+                        .liquidGlass(cornerRadius = 22.dp, bevel = 14.dp, tintColor = ScopeColors.GlassMaterialBg, elevation = 10.dp)
+                        .padding(horizontal = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(onClick = { showBackupModal = true }, modifier = Modifier.size(38.dp)) {
+                        Icon(Icons.Rounded.Download, "Backup & Restore", tint = ScopeColors.Slate200, modifier = Modifier.size(20.dp))
+                    }
+                    IconButton(onClick = { showCloudModal = true }, modifier = Modifier.size(38.dp)) {
+                        Icon(Icons.Rounded.Cloud, "Cloud Sync", tint = ScopeColors.Slate200, modifier = Modifier.size(20.dp))
+                    }
+                    IconButton(onClick = { editingSession = null; showLogModal = true }, modifier = Modifier.size(38.dp)) {
+                        Icon(Icons.Rounded.Add, "Log Session", tint = ScopeColors.Slate200, modifier = Modifier.size(22.dp))
+                    }
+                    IconButton(onClick = { showSettings = true }, modifier = Modifier.size(38.dp)) {
+                        Icon(Icons.Rounded.Settings, "Settings", tint = ScopeColors.Slate200, modifier = Modifier.size(20.dp))
+                    }
+                }
+            }
+
+            // Glass Pill Tabs
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                    .liquidGlass(cornerRadius = 22.dp, bevel = 14.dp, tintColor = ScopeColors.GlassMaterialBgSubtle, elevation = 8.dp)
+                    .padding(4.dp)
             ) {
-                Text("Statistics", color = ScopeColors.Slate100, fontSize = 22.sp, fontWeight = FontWeight.Normal)
-                Row {
-                    IconButton(onClick = { showBackupModal = true }) {
-                        Icon(Icons.Rounded.Download, "Backup & Restore", tint = ScopeColors.Slate400)
-                    }
-                    IconButton(onClick = { showCloudModal = true }) {
-                        Icon(Icons.Rounded.Cloud, "Cloud Sync", tint = ScopeColors.Slate400)
-                    }
-                    IconButton(onClick = {
-                        editingSession = null
-                        showLogModal = true
-                    }) {
-                        Icon(Icons.Rounded.Add, "Log Session", tint = ScopeColors.Slate400)
-                    }
-                    IconButton(onClick = { showSettings = true }) {
-                        Icon(Icons.Rounded.Settings, "Settings", tint = ScopeColors.Slate400)
-                    }
-                }
-            }
-            Row(modifier = Modifier.fillMaxWidth()) {
                 listOf("Overview", "Timeline").forEachIndexed { idx, title ->
                     val selected = activeTab == idx
-                    Column(
+                    Box(
                         modifier = Modifier
                             .weight(1f)
+                            .then(
+                                if (selected) Modifier.liquidGlass(cornerRadius = 18.dp, bevel = 12.dp, tintColor = Color.White.copy(alpha = 0.16f), accentColor = ScopeColors.Indigo400, elevation = 4.dp)
+                                else Modifier.clip(RoundedCornerShape(18.dp))
+                            )
                             .clickable { activeTab = idx }
-                            .padding(top = 8.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
+                            .padding(vertical = 10.dp),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Text(
-                            title,
-                            color = if (selected) ScopeColors.Indigo300 else ScopeColors.Slate400,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Medium
-                        )
-                        Spacer(modifier = Modifier.height(10.dp))
-                        Box(
-                            modifier = Modifier
-                                .width(52.dp)
-                                .height(3.dp)
-                                .clip(RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp))
-                                .background(if (selected) ScopeColors.Indigo300 else Color.Transparent)
-                        )
+                        Text(title, color = if (selected) Color.White else ScopeColors.Slate400, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
             }
-            Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(ScopeColors.SurfaceVariant.copy(alpha = 0.5f)))
         }
 
         if (activeTab == 0) {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 20.dp, bottom = if (isWideScreen) 48.dp else 116.dp),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = if (isWideScreen) 48.dp else 132.dp),
                 verticalArrangement = Arrangement.spacedBy(18.dp)
             ) {
-                // 1. Activity Index Gauge Card
+                // 1. Activity Index Glass Gauge Card (chromatic!)
                 item {
                     val idxColor = ColorUtils.parseHexColor(activityIndex.colorHex)
-                    Box(
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(28.dp))
-                            .background(ScopeColors.Surface)
-                            .border(
-                                width = 1.dp,
-                                color = if (activityIndex.isTopper) ScopeColors.Yellow500.copy(alpha = 0.5f) else Color.White.copy(alpha = 0.06f),
-                                shape = RoundedCornerShape(28.dp)
+                            .liquidGlass(
+                                cornerRadius = 30.dp,
+                                bevel = 22.dp,
+                                tintColor = if (activityIndex.isTopper) ScopeColors.Yellow500.copy(alpha = 0.14f) else ScopeColors.GlassMaterialBg,
+                                accentColor = idxColor,
+                                chromatic = true,
+                                elevation = 18.dp
                             )
-                            .padding(22.dp)
+                            .padding(22.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Text("Activity Index", color = ScopeColors.Slate200, fontSize = 18.sp)
-                                    Box(
-                                        modifier = Modifier
-                                            .clip(CircleShape)
-                                            .background(if (activityIndex.isTopper) ScopeColors.Yellow400 else ScopeColors.SurfaceVariant)
-                                            .padding(horizontal = 8.dp, vertical = 2.dp)
-                                    ) {
-                                        Text(
-                                            text = if (activityIndex.isTopper) "TOPPER MODE" else "BETA",
-                                            color = if (activityIndex.isTopper) Color.Black else ScopeColors.Slate400,
-                                            fontSize = 9.sp,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                    }
-                                }
-                                Text(
-                                    "Goal: ${settings.topperBase}h",
-                                    color = ScopeColors.Indigo400,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    modifier = Modifier.clickable { showSettings = true }
-                                )
-                            }
-
-                            Spacer(modifier = Modifier.height(12.dp))
-                            Box(modifier = Modifier.fillMaxWidth().height(150.dp), contentAlignment = Alignment.BottomCenter) {
-                                Canvas(modifier = Modifier.size(220.dp)) {
-                                    val strokePx = 28.dp.toPx()
-                                    val inset = strokePx / 2f
-                                    val arcSize = Size(size.width - strokePx, size.height - strokePx)
-                                    val topLeft = Offset(inset, size.height / 2f - arcSize.height / 2f + 36.dp.toPx())
-                                    drawArc(
-                                        color = ScopeColors.SurfaceVariant,
-                                        startAngle = 180f,
-                                        sweepAngle = 180f,
-                                        useCenter = false,
-                                        topLeft = topLeft,
-                                        size = arcSize,
-                                        style = Stroke(width = strokePx, cap = StrokeCap.Butt)
-                                    )
-                                    val sweep = (activityIndex.pct.coerceIn(0, 100) / 100f) * 180f
-                                    if (sweep > 0f) {
-                                        drawArc(
-                                            color = idxColor,
-                                            startAngle = 180f,
-                                            sweepAngle = sweep,
-                                            useCenter = false,
-                                            topLeft = topLeft,
-                                            size = arcSize,
-                                            style = Stroke(width = strokePx, cap = StrokeCap.Butt)
-                                        )
-                                    }
-                                }
-                                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(bottom = 4.dp)) {
-                                    Icon(Icons.Rounded.Bolt, null, tint = idxColor, modifier = Modifier.size(28.dp))
-                                    Text("${activityIndex.pct}%", color = if (activityIndex.isTopper) ScopeColors.Yellow300 else Color.White, fontSize = 30.sp, fontWeight = FontWeight.Medium)
-                                    Text("WEEKLY WEIGHTED", color = ScopeColors.Slate500, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-                                    if (activityIndex.percentageDiff != 0) {
-                                        val up = activityIndex.percentageDiff > 0
-                                        Row(
-                                            modifier = Modifier
-                                                .padding(top = 4.dp)
-                                                .clip(CircleShape)
-                                                .background(ScopeColors.SurfaceVariant.copy(alpha = 0.6f))
-                                                .padding(horizontal = 8.dp, vertical = 2.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(3.dp)
-                                        ) {
-                                            Icon(
-                                                if (up) Icons.Rounded.TrendingUp else Icons.Rounded.TrendingDown,
-                                                null,
-                                                tint = if (up) ScopeColors.Emerald400 else ScopeColors.Red400,
-                                                modifier = Modifier.size(12.dp)
-                                            )
-                                            Text(
-                                                "${kotlin.math.abs(activityIndex.percentageDiff)}%",
-                                                color = if (up) ScopeColors.Emerald400 else ScopeColors.Red400,
-                                                fontSize = 10.sp,
-                                                fontWeight = FontWeight.Bold
-                                            )
-                                        }
-                                    }
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text("Activity Index", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Medium)
+                                Box(
+                                    modifier = Modifier
+                                        .clip(CircleShape)
+                                        .background(if (activityIndex.isTopper) ScopeColors.Yellow400 else Color.White.copy(alpha = 0.12f))
+                                        .padding(horizontal = 8.dp, vertical = 2.dp)
+                                ) {
+                                    Text(if (activityIndex.isTopper) "TOPPER MODE" else "BETA", color = if (activityIndex.isTopper) Color.Black else ScopeColors.Slate200, fontSize = 9.sp, fontWeight = FontWeight.Bold)
                                 }
                             }
-
-                            Spacer(modifier = Modifier.height(10.dp))
-                            val msg = when {
-                                activityIndex.pct < 40 -> "Let's pick up the pace!"
-                                activityIndex.pct < 80 -> "Steady progress."
-                                else -> "Excellent consistency!"
-                            }
-                            Text(
-                                "${activityIndex.avgHours} hrs/day avg (x${activityIndex.efficiency} eff). $msg",
-                                color = ScopeColors.Slate400,
-                                fontSize = 13.sp,
-                                textAlign = TextAlign.Center
-                            )
+                            Text("Goal: ${settings.topperBase}h", color = ScopeColors.Indigo200, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable { showSettings = true })
                         }
+
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Box(modifier = Modifier.fillMaxWidth().height(150.dp), contentAlignment = Alignment.BottomCenter) {
+                            Canvas(modifier = Modifier.size(220.dp)) {
+                                val strokePx = 28.dp.toPx()
+                                val inset = strokePx / 2f
+                                val arcSize = Size(size.width - strokePx, size.height - strokePx)
+                                val topLeft = Offset(inset, size.height / 2f - arcSize.height / 2f + 36.dp.toPx())
+                                drawArc(color = Color.White.copy(alpha = 0.08f), startAngle = 180f, sweepAngle = 180f, useCenter = false, topLeft = topLeft, size = arcSize, style = Stroke(width = strokePx, cap = StrokeCap.Butt))
+                                val sweep = (activityIndex.pct.coerceIn(0, 100) / 100f) * 180f
+                                if (sweep > 0f) {
+                                    drawArc(color = idxColor.copy(alpha = 0.28f), startAngle = 180f, sweepAngle = sweep, useCenter = false, topLeft = topLeft, size = arcSize, style = Stroke(width = strokePx + 6f, cap = StrokeCap.Butt))
+                                    drawArc(color = idxColor, startAngle = 180f, sweepAngle = sweep, useCenter = false, topLeft = topLeft, size = arcSize, style = Stroke(width = strokePx, cap = StrokeCap.Butt))
+                                }
+                            }
+                            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(bottom = 4.dp)) {
+                                Icon(Icons.Rounded.Bolt, null, tint = idxColor, modifier = Modifier.size(28.dp))
+                                Text("${activityIndex.pct}%", color = if (activityIndex.isTopper) ScopeColors.Yellow300 else Color.White, fontSize = 30.sp, fontWeight = FontWeight.Medium)
+                                Text("WEEKLY WEIGHTED", color = ScopeColors.Slate300.copy(alpha = 0.75f), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                                if (activityIndex.percentageDiff != 0) {
+                                    val up = activityIndex.percentageDiff > 0
+                                    Row(
+                                        modifier = Modifier.padding(top = 4.dp).liquidGlass(cornerRadius = 10.dp, bevel = 8.dp, tintColor = Color.Black.copy(alpha = 0.25f), elevation = 0.dp).padding(horizontal = 8.dp, vertical = 2.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                    ) {
+                                        Icon(if (up) Icons.AutoMirrored.Rounded.TrendingUp else Icons.AutoMirrored.Rounded.TrendingDown, null, tint = if (up) ScopeColors.Emerald300 else ScopeColors.Red300, modifier = Modifier.size(12.dp))
+                                        Text("${kotlin.math.abs(activityIndex.percentageDiff)}%", color = if (up) ScopeColors.Emerald300 else ScopeColors.Red300, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(10.dp))
+                        val msg = when {
+                            activityIndex.pct < 40 -> "Let's pick up the pace!"
+                            activityIndex.pct < 80 -> "Steady progress."
+                            else -> "Excellent consistency!"
+                        }
+                        Text("${activityIndex.avgHours} hrs/day avg (x${activityIndex.efficiency} eff). $msg", color = ScopeColors.Slate300, fontSize = 13.sp, textAlign = TextAlign.Center)
                     }
                 }
 
-                // 2. Summary 2x2 Grid
+                // 2. Summary 2x2 Glass Grid
                 item {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
                             StatSummaryCard("Today", "$todayHours", "hrs", ScopeColors.Blue400, Icons.Rounded.Schedule, Modifier.weight(1f))
-                            StatSummaryCard("This Week", "$weekHours", "hrs", ScopeColors.Emerald400, Icons.Rounded.TrendingUp, Modifier.weight(1f))
+                            StatSummaryCard("This Week", "$weekHours", "hrs", ScopeColors.Emerald400, Icons.AutoMirrored.Rounded.TrendingUp, Modifier.weight(1f))
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
-                            StatSummaryCard("Total Time", "$totalHours", "hrs", ScopeColors.Indigo400, Icons.Rounded.Layers, Modifier.weight(1f))
+                            StatSummaryCard("Total Time", "$totalHours", "hrs", ScopeColors.Indigo300, Icons.Rounded.Layers, Modifier.weight(1f))
                             StatSummaryCard("Retention", retention.level, "${retention.rate}%", ScopeColors.Orange400, Icons.Rounded.Psychology, Modifier.weight(1f))
                         }
                     }
                 }
 
-                // 3. Activity History (7-day area chart)
+                // 3. Activity History Glass Card
                 item {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(24.dp))
-                            .background(ScopeColors.Surface)
-                            .border(1.dp, Color.White.copy(alpha = 0.06f), RoundedCornerShape(24.dp))
+                            .liquidGlass(cornerRadius = 26.dp, bevel = 20.dp, tintColor = ScopeColors.GlassMaterialBg, accentColor = ScopeColors.Indigo400, elevation = 14.dp)
                             .padding(20.dp)
                     ) {
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                            Text("Activity History", color = ScopeColors.Slate200, fontSize = 18.sp)
+                            Text("Activity History", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Medium)
                             IconButton(onClick = { showFullHistory = true }, modifier = Modifier.size(32.dp)) {
-                                Icon(Icons.Rounded.OpenInFull, "Expand history", tint = ScopeColors.Slate500, modifier = Modifier.size(18.dp))
+                                Icon(Icons.Rounded.OpenInFull, "Expand history", tint = ScopeColors.Slate300, modifier = Modifier.size(18.dp))
                             }
                         }
                         Spacer(modifier = Modifier.height(14.dp))
@@ -451,43 +385,28 @@ fun StatisticsScreen(
                     }
                 }
 
-                // 4. Focus History Calendar (Heatmap)
+                // 4. Focus History Calendar Glass Card
                 item {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(24.dp))
-                            .background(ScopeColors.Surface)
-                            .border(1.dp, Color.White.copy(alpha = 0.06f), RoundedCornerShape(24.dp))
-                            .combinedClickable(
-                                onClick = {},
-                                onLongClick = { showMonthNav = !showMonthNav }
-                            )
+                            .liquidGlass(cornerRadius = 26.dp, bevel = 20.dp, tintColor = ScopeColors.GlassMaterialBg, accentColor = ScopeColors.Emerald500, elevation = 14.dp)
+                            .combinedClickable(onClick = {}, onLongClick = { showMonthNav = !showMonthNav })
                             .padding(20.dp)
                     ) {
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Top) {
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text("Focus history calendar", color = ScopeColors.Slate200, fontSize = 18.sp)
+                                Text("Focus history calendar", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Medium)
                                 if (showMonthNav) {
                                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         Box(
-                                            modifier = Modifier
-                                                .size(28.dp)
-                                                .clip(RoundedCornerShape(8.dp))
-                                                .background(ScopeColors.SurfaceVariant)
-                                                .clickable {
-                                                    if (viewMonth == 0) { viewMonth = 11; viewYear-- } else viewMonth--
-                                                },
+                                            modifier = Modifier.size(28.dp).liquidGlass(cornerRadius = 9.dp, bevel = 8.dp, tintColor = Color.White.copy(alpha = 0.1f), elevation = 2.dp)
+                                                .clickable { if (viewMonth == 0) { viewMonth = 11; viewYear-- } else viewMonth-- },
                                             contentAlignment = Alignment.Center
-                                        ) {
-                                            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, null, tint = ScopeColors.Slate300, modifier = Modifier.size(18.dp))
-                                        }
-                                        Text(monthName, color = ScopeColors.Slate300, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                                        ) { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, null, tint = Color.White, modifier = Modifier.size(18.dp)) }
+                                        Text(monthName, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium)
                                         Box(
-                                            modifier = Modifier
-                                                .size(28.dp)
-                                                .clip(RoundedCornerShape(8.dp))
-                                                .background(ScopeColors.SurfaceVariant)
+                                            modifier = Modifier.size(28.dp).liquidGlass(cornerRadius = 9.dp, bevel = 8.dp, tintColor = Color.White.copy(alpha = 0.1f), elevation = 2.dp)
                                                 .clickable {
                                                     val maxY = nowCal.get(Calendar.YEAR)
                                                     val maxM = nowCal.get(Calendar.MONTH)
@@ -496,51 +415,39 @@ fun StatisticsScreen(
                                                     }
                                                 },
                                             contentAlignment = Alignment.Center
-                                        ) {
-                                            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = ScopeColors.Slate300, modifier = Modifier.size(18.dp))
-                                        }
+                                        ) { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = Color.White, modifier = Modifier.size(18.dp)) }
                                     }
                                 }
                             }
                             Column(horizontalAlignment = Alignment.End) {
                                 Row(
                                     modifier = Modifier
-                                        .clip(CircleShape)
-                                        .background(ScopeColors.SurfaceVariant.copy(alpha = 0.6f))
-                                        .border(1.dp, Color.White.copy(alpha = 0.06f), CircleShape)
+                                        .liquidGlass(cornerRadius = 18.dp, bevel = 12.dp, tintColor = Color.White.copy(alpha = 0.10f), elevation = 4.dp)
                                         .padding(horizontal = 12.dp, vertical = 6.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
                                     Text(easterEgg?.icon ?: "\uD83D\uDD25", fontSize = 15.sp)
-                                    Text("$streak Day Streak", color = ScopeColors.Slate200, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                    Text("$streak Day Streak", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                                 }
                                 if (easterEgg != null) {
-                                    Text(easterEgg.message.uppercase(), color = ScopeColors.Indigo400, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp, modifier = Modifier.padding(top = 3.dp))
+                                    Text(easterEgg.message.uppercase(), color = ScopeColors.Indigo200, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp, modifier = Modifier.padding(top = 3.dp))
                                 }
                             }
                         }
 
                         if (selectedCalDay != null) {
                             val dFmt = SimpleDateFormat("MMM d", Locale.getDefault()).format(Date(selectedCalDay!!.dateMs))
-                            Text(
-                                "$dFmt: ${selectedCalDay!!.minutes} mins focused",
-                                color = ScopeColors.Emerald300,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Medium,
-                                modifier = Modifier.padding(top = 8.dp)
-                            )
+                            Text("$dFmt: ${selectedCalDay!!.minutes} mins focused", color = ScopeColors.Emerald300, fontSize = 12.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 8.dp))
                         }
 
                         Spacer(modifier = Modifier.height(14.dp))
-                        // Weekday headers
                         Row(modifier = Modifier.fillMaxWidth()) {
                             listOf("MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN").forEach { d ->
-                                Text(d, color = ScopeColors.Slate600, fontSize = 10.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
+                                Text(d, color = ScopeColors.Slate400, fontSize = 10.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
                             }
                         }
                         Spacer(modifier = Modifier.height(8.dp))
-                        // 6 weeks x 7 days
                         calendarDays.chunked(7).forEach { week ->
                             Row(modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 week.forEach { day ->
@@ -553,7 +460,7 @@ fun StatisticsScreen(
                                             .background(bg)
                                             .then(
                                                 when {
-                                                    day.isToday -> Modifier.border(1.5.dp, ScopeColors.Indigo500, RoundedCornerShape(10.dp))
+                                                    day.isToday -> Modifier.border(1.5.dp, Color.White, RoundedCornerShape(10.dp))
                                                     borderCol != Color.Transparent -> Modifier.border(1.dp, borderCol, RoundedCornerShape(10.dp))
                                                     else -> Modifier
                                                 }
@@ -567,29 +474,27 @@ fun StatisticsScreen(
                             }
                         }
                         Spacer(modifier = Modifier.height(6.dp))
-                        Text("Tip: Long-press card to browse months", color = ScopeColors.Slate600, fontSize = 10.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+                        Text("Tip: Long-press card to browse months", color = ScopeColors.Slate400.copy(alpha = 0.7f), fontSize = 10.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
                     }
                 }
 
-                // 5. Productive Hours (24h Bar Chart)
+                // 5. Productive Hours Glass Card
                 item {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(24.dp))
-                            .background(ScopeColors.Surface)
-                            .border(1.dp, Color.White.copy(alpha = 0.06f), RoundedCornerShape(24.dp))
+                            .liquidGlass(cornerRadius = 26.dp, bevel = 20.dp, tintColor = ScopeColors.GlassMaterialBg, accentColor = ScopeColors.Emerald400, elevation = 14.dp)
                             .padding(20.dp)
                     ) {
-                        Text("Productive Hours", color = ScopeColors.Slate200, fontSize = 18.sp)
+                        Text("Productive Hours", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Medium)
                         Spacer(modifier = Modifier.height(4.dp))
                         if (peakHour != null) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Icon(Icons.Rounded.Bolt, null, tint = ScopeColors.Emerald400, modifier = Modifier.size(13.dp))
-                                Text("Peak activity at ${peakHour.label} (${peakHour.hours}h)", color = ScopeColors.Emerald400, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                                Icon(Icons.Rounded.Bolt, null, tint = ScopeColors.Emerald300, modifier = Modifier.size(13.dp))
+                                Text("Peak activity at ${peakHour.label} (${peakHour.hours}h)", color = ScopeColors.Emerald300, fontSize = 12.sp, fontWeight = FontWeight.Medium)
                             }
                         } else {
-                            Text("No data yet", color = ScopeColors.Slate500, fontSize = 12.sp)
+                            Text("No data yet", color = ScopeColors.Slate400, fontSize = 12.sp)
                         }
                         Spacer(modifier = Modifier.height(16.dp))
                         val maxHr = max(0.5, productiveHours.maxOfOrNull { it.hours } ?: 0.5)
@@ -601,40 +506,35 @@ fun StatisticsScreen(
                                 val h = if (pt.hours > 0.0) max(8f, ratio * (size.height - 8f)) else 6f
                                 val x = idx * barSpace + (barSpace - barW) / 2f
                                 val y = size.height - h
-                                val brush = if (pt.hours > 0.0) {
-                                    Brush.verticalGradient(listOf(ScopeColors.Emerald400, Color(0xFF059669)))
-                                } else {
-                                    Brush.verticalGradient(listOf(ScopeColors.Slate700.copy(alpha = 0.5f), ScopeColors.SurfaceVariant.copy(alpha = 0.3f)))
-                                }
+                                val brush = if (pt.hours > 0.0) Brush.verticalGradient(listOf(ScopeColors.Emerald300, Color(0xFF059669)))
+                                else Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.14f), Color.White.copy(alpha = 0.05f)))
                                 drawRoundRect(brush = brush, topLeft = Offset(x, y), size = Size(barW, h), cornerRadius = CornerRadius(6f, 6f))
                             }
                         }
                         Spacer(modifier = Modifier.height(6.dp))
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             listOf("12a", "4a", "8a", "12p", "4p", "8p", "11p").forEach { lbl ->
-                                Text(lbl, color = ScopeColors.Slate500, fontSize = 10.sp)
+                                Text(lbl, color = ScopeColors.Slate400, fontSize = 10.sp)
                             }
                         }
                     }
                 }
 
-                // 6. Focus Distribution (Donut Chart)
+                // 6. Focus Distribution Glass Card
                 item {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(24.dp))
-                            .background(ScopeColors.Surface)
-                            .border(1.dp, Color.White.copy(alpha = 0.06f), RoundedCornerShape(24.dp))
+                            .liquidGlass(cornerRadius = 26.dp, bevel = 20.dp, tintColor = ScopeColors.GlassMaterialBg, elevation = 14.dp)
                             .padding(20.dp)
                     ) {
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                            Text("Focus Distribution", color = ScopeColors.Slate200, fontSize = 18.sp)
-                            Text(shortMonth, color = ScopeColors.Slate500, fontSize = 11.sp, fontWeight = FontWeight.Medium, letterSpacing = 1.sp)
+                            Text("Focus Distribution", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Medium)
+                            Text(shortMonth, color = ScopeColors.Slate300, fontSize = 11.sp, fontWeight = FontWeight.Medium, letterSpacing = 1.sp)
                         }
                         Spacer(modifier = Modifier.height(16.dp))
                         if (distribution.isEmpty()) {
-                            Text("No focus data yet.", color = ScopeColors.Slate500, fontSize = 13.sp, modifier = Modifier.fillMaxWidth().padding(vertical = 32.dp), textAlign = TextAlign.Center)
+                            Text("No focus data yet.", color = ScopeColors.Slate400, fontSize = 13.sp, modifier = Modifier.fillMaxWidth().padding(vertical = 32.dp), textAlign = TextAlign.Center)
                         } else {
                             Box(modifier = Modifier.fillMaxWidth().height(190.dp), contentAlignment = Alignment.Center) {
                                 Canvas(modifier = Modifier.size(168.dp)) {
@@ -646,15 +546,7 @@ fun StatisticsScreen(
                                     val gap = if (distribution.size > 1) 4f else 0f
                                     distribution.forEach { slice ->
                                         val sweep = ((slice.valueMinutes.toFloat() / total) * 360f - gap).coerceAtLeast(1f)
-                                        drawArc(
-                                            color = ColorUtils.parseHexColor(slice.colorHex),
-                                            startAngle = startAngle,
-                                            sweepAngle = sweep,
-                                            useCenter = false,
-                                            topLeft = Offset(inset, inset),
-                                            size = arcSize,
-                                            style = Stroke(width = strokePx)
-                                        )
+                                        drawArc(color = ColorUtils.parseHexColor(slice.colorHex), startAngle = startAngle, sweepAngle = sweep, useCenter = false, topLeft = Offset(inset, inset), size = arcSize, style = Stroke(width = strokePx))
                                         startAngle += sweep + gap
                                     }
                                 }
@@ -666,7 +558,7 @@ fun StatisticsScreen(
                                         row.forEach { slice ->
                                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                                 Box(modifier = Modifier.size(10.dp).clip(CircleShape).background(ColorUtils.parseHexColor(slice.colorHex)))
-                                                Text("${slice.name} (${slice.percentage}%)", color = ScopeColors.Slate400, fontSize = 12.sp)
+                                                Text("${slice.name} (${slice.percentage}%)", color = ScopeColors.Slate200, fontSize = 12.sp)
                                             }
                                         }
                                     }
@@ -676,23 +568,21 @@ fun StatisticsScreen(
                     }
                 }
 
-                // 7. Average Pace
+                // 7. Average Pace Glass Card
                 item {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(24.dp))
-                            .background(ScopeColors.Surface)
-                            .border(1.dp, Color.White.copy(alpha = 0.06f), RoundedCornerShape(24.dp))
+                            .liquidGlass(cornerRadius = 26.dp, bevel = 20.dp, tintColor = ScopeColors.GlassMaterialBg, elevation = 14.dp)
                             .padding(20.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                            Text("Average Pace", color = ScopeColors.Slate200, fontSize = 18.sp)
-                            Icon(Icons.Rounded.Bolt, null, tint = ScopeColors.Indigo400, modifier = Modifier.size(20.dp))
+                            Text("Average Pace", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Medium)
+                            Icon(Icons.Rounded.Bolt, null, tint = ScopeColors.Indigo300, modifier = Modifier.size(20.dp))
                         }
                         if (speeds.isEmpty()) {
-                            Text("Complete focus sessions with units to calculate pace.", color = ScopeColors.Slate500, fontSize = 13.sp, modifier = Modifier.padding(vertical = 12.dp))
+                            Text("Complete focus sessions with units to calculate pace.", color = ScopeColors.Slate400, fontSize = 13.sp, modifier = Modifier.padding(vertical = 12.dp))
                         } else {
                             val maxSpeed = speeds.maxOf { it.speed }
                             speeds.forEach { sub ->
@@ -702,52 +592,37 @@ fun StatisticsScreen(
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clip(RoundedCornerShape(16.dp))
-                                        .background(if (isTurbo) ScopeColors.Surface else ScopeColors.Background.copy(alpha = 0.4f))
-                                        .border(1.dp, if (isTurbo) ScopeColors.Cyan400.copy(alpha = 0.5f) else ScopeColors.SurfaceVariant.copy(alpha = 0.6f), RoundedCornerShape(16.dp))
+                                        .liquidGlass(
+                                            cornerRadius = 18.dp,
+                                            bevel = 14.dp,
+                                            tintColor = if (isTurbo) ScopeColors.Cyan400.copy(alpha = 0.16f) else Color.Black.copy(alpha = 0.22f),
+                                            accentColor = if (isTurbo) ScopeColors.Cyan400 else subColor,
+                                            chromatic = isTurbo,
+                                            elevation = if (isTurbo) 8.dp else 0.dp
+                                        )
+                                        .clip(RoundedCornerShape(18.dp))
                                 ) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth().padding(14.dp),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
+                                    Row(modifier = Modifier.fillMaxWidth().padding(14.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                            Box(
-                                                modifier = Modifier.size(38.dp).clip(CircleShape).background(subColor),
-                                                contentAlignment = Alignment.Center
-                                            ) {
+                                            Box(modifier = Modifier.size(38.dp).clip(CircleShape).background(subColor).border(1.dp, Color.White.copy(alpha = 0.3f), CircleShape), contentAlignment = Alignment.Center) {
                                                 Text(sub.name.firstOrNull()?.uppercase() ?: "S", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
                                             }
                                             Column {
-                                                Text(sub.name, color = ScopeColors.Slate200, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                                                Text(sub.name, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
                                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                                    Text("${sub.totalUnits} units", color = ScopeColors.Slate500, fontSize = 11.sp)
-                                                    Text("•", color = ScopeColors.Slate700, fontSize = 11.sp)
-                                                    if (isTurbo) {
-                                                        Text("⚡ TURBO", color = ScopeColors.Cyan400, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                                                    } else {
-                                                        val tag = when {
-                                                            pct >= 80f -> "Fast"
-                                                            pct >= 40f -> "Steady"
-                                                            else -> "Slow"
-                                                        }
-                                                        Text(tag, color = ScopeColors.Indigo400, fontSize = 11.sp)
-                                                    }
+                                                    Text("${sub.totalUnits} units", color = ScopeColors.Slate300, fontSize = 11.sp)
+                                                    Text("•", color = ScopeColors.Slate500, fontSize = 11.sp)
+                                                    if (isTurbo) Text("⚡ TURBO", color = ScopeColors.Cyan100, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                                    else Text(when { pct >= 80f -> "Fast"; pct >= 40f -> "Steady"; else -> "Slow" }, color = ScopeColors.Indigo200, fontSize = 11.sp)
                                                 }
                                             }
                                         }
                                         Column(horizontalAlignment = Alignment.End) {
-                                            Text("${sub.speed}", color = if (isTurbo) ScopeColors.Cyan100 else ScopeColors.Slate100, fontSize = 20.sp, fontWeight = FontWeight.Light)
-                                            Text("UNITS/HR", color = ScopeColors.Slate600, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp)
+                                            Text("${sub.speed}", color = if (isTurbo) ScopeColors.Cyan100 else Color.White, fontSize = 20.sp, fontWeight = FontWeight.Light)
+                                            Text("UNITS/HR", color = ScopeColors.Slate400, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp)
                                         }
                                     }
-                                    Box(
-                                        modifier = Modifier
-                                            .align(Alignment.BottomStart)
-                                            .fillMaxWidth((pct / 100f).coerceIn(0f, 1f))
-                                            .height(3.dp)
-                                            .background(Brush.horizontalGradient(listOf(Color.Transparent, subColor.copy(alpha = 0.6f))))
-                                    )
+                                    Box(modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth((pct / 100f).coerceIn(0f, 1f)).height(3.dp).background(Brush.horizontalGradient(listOf(Color.Transparent, subColor))))
                                 }
                             }
                         }
@@ -758,13 +633,11 @@ fun StatisticsScreen(
             // TIMELINE TAB
             val grouped = remember(sessions) {
                 val todayStr = SimpleDateFormat("yyyyMMdd", Locale.US).format(Date())
-                val yCal = Calendar.getInstance().apply { add(Calendar.DAY_OF_MONTH, -1) }
-                val yesterdayStr = SimpleDateFormat("yyyyMMdd", Locale.US).format(yCal.time)
+                val yesterdayStr = SimpleDateFormat("yyyyMMdd", Locale.US).format(Calendar.getInstance().apply { add(Calendar.DAY_OF_MONTH, -1) }.time)
                 val keyFmt = SimpleDateFormat("yyyyMMdd", Locale.US)
                 val dispFmt = SimpleDateFormat("EEE MMM d yyyy", Locale.US)
                 sessions.sortedByDescending { it.timestamp }.groupBy { s ->
-                    val k = keyFmt.format(Date(s.timestamp))
-                    when (k) {
+                    when (keyFmt.format(Date(s.timestamp))) {
                         todayStr -> "Today"
                         yesterdayStr -> "Yesterday"
                         else -> dispFmt.format(Date(s.timestamp))
@@ -775,31 +648,29 @@ fun StatisticsScreen(
 
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 20.dp, bottom = if (isWideScreen) 48.dp else 116.dp),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = if (isWideScreen) 48.dp else 132.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 if (grouped.isEmpty()) {
                     item {
                         Column(modifier = Modifier.fillMaxWidth().padding(vertical = 80.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                            Box(modifier = Modifier.size(64.dp).clip(CircleShape).background(ScopeColors.Surface).border(1.dp, ScopeColors.SurfaceVariant, CircleShape), contentAlignment = Alignment.Center) {
-                                Icon(Icons.Rounded.Schedule, null, tint = ScopeColors.Slate600, modifier = Modifier.size(30.dp))
+                            Box(modifier = Modifier.size(64.dp).liquidGlass(cornerRadius = 32.dp, bevel = 16.dp, tintColor = ScopeColors.GlassMaterialBg, elevation = 8.dp), contentAlignment = Alignment.Center) {
+                                Icon(Icons.Rounded.Schedule, null, tint = ScopeColors.Slate300, modifier = Modifier.size(30.dp))
                             }
                             Spacer(modifier = Modifier.height(12.dp))
-                            Text("No activity yet.", color = ScopeColors.Slate500, fontWeight = FontWeight.Medium)
+                            Text("No activity yet.", color = ScopeColors.Slate300, fontWeight = FontWeight.Medium)
                         }
                     }
                 } else {
                     grouped.forEach { (dateLabel, list) ->
                         stickyHeader {
-                            Box(modifier = Modifier.fillMaxWidth().background(ScopeColors.Background.copy(alpha = 0.9f)).padding(vertical = 6.dp)) {
+                            Box(modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
                                 Box(
                                     modifier = Modifier
-                                        .clip(CircleShape)
-                                        .background(ScopeColors.SurfaceVariant)
-                                        .border(1.dp, ScopeColors.Slate700, CircleShape)
-                                        .padding(horizontal = 12.dp, vertical = 4.dp)
+                                        .liquidGlass(cornerRadius = 16.dp, bevel = 10.dp, tintColor = ScopeColors.GlassMaterialBgStrong, elevation = 6.dp)
+                                        .padding(horizontal = 13.dp, vertical = 5.dp)
                                 ) {
-                                    Text(dateLabel, color = ScopeColors.Slate300, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                    Text(dateLabel, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                 }
                             }
                         }
@@ -809,47 +680,39 @@ fun StatisticsScreen(
                             val startStr = timeFmt.format(Date(session.timestamp))
                             val endMs = session.endTime ?: (session.timestamp + session.durationMinutes * 60_000L)
                             val endStr = timeFmt.format(Date(endMs))
+                            val dotColor = ColorUtils.parseHexColor(sub?.color, ScopeColors.Slate300)
                             Row(
                                 modifier = Modifier
+                                    .animateItem()
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(20.dp))
-                                    .background(ScopeColors.Surface.copy(alpha = 0.7f))
-                                    .border(1.dp, ScopeColors.SurfaceVariant.copy(alpha = 0.6f), RoundedCornerShape(20.dp))
+                                    .liquidGlass(cornerRadius = 22.dp, bevel = 16.dp, tintColor = ScopeColors.GlassMaterialBg, accentColor = if (session.isRevisionSession) ScopeColors.Amber500 else dotColor, elevation = 10.dp)
                                     .padding(14.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.weight(1f)) {
-                                    Box(
-                                        modifier = Modifier.size(40.dp).clip(CircleShape).background(ScopeColors.SurfaceVariant.copy(alpha = 0.6f)),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        if (session.isRevisionSession) {
-                                            Icon(Icons.Rounded.ShowChart, null, tint = ScopeColors.Amber500, modifier = Modifier.size(20.dp))
-                                        } else {
-                                            Box(modifier = Modifier.size(12.dp).clip(CircleShape).background(ColorUtils.parseHexColor(sub?.color, ScopeColors.Slate300)))
-                                        }
+                                    Box(modifier = Modifier.size(40.dp).liquidGlass(cornerRadius = 20.dp, bevel = 10.dp, tintColor = Color.Black.copy(alpha = 0.24f), elevation = 0.dp), contentAlignment = Alignment.Center) {
+                                        if (session.isRevisionSession) Icon(Icons.AutoMirrored.Rounded.ShowChart, null, tint = ScopeColors.Amber400, modifier = Modifier.size(20.dp))
+                                        else Box(modifier = Modifier.size(12.dp).clip(CircleShape).background(dotColor))
                                     }
                                     Column {
-                                        Text(if (session.isRevisionSession) "Revision Session" else sub?.name ?: "Unknown Subject", color = ScopeColors.Slate200, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-                                        Text(if (session.isRevisionSession) "Review" else task?.name ?: "Task deleted", color = ScopeColors.Slate500, fontSize = 12.sp)
+                                        Text(if (session.isRevisionSession) "Revision Session" else sub?.name ?: "Unknown Subject", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                                        Text(if (session.isRevisionSession) "Review" else task?.name ?: "Task deleted", color = ScopeColors.Slate300.copy(alpha = 0.78f), fontSize = 12.sp)
                                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.padding(top = 3.dp)) {
-                                            Icon(Icons.Rounded.Schedule, null, tint = ScopeColors.Slate500, modifier = Modifier.size(12.dp))
-                                            Text("$startStr - $endStr", color = ScopeColors.Slate500, fontSize = 10.sp)
+                                            Icon(Icons.Rounded.Schedule, null, tint = ScopeColors.Slate400, modifier = Modifier.size(12.dp))
+                                            Text("$startStr - $endStr", color = ScopeColors.Slate400, fontSize = 10.sp)
                                         }
                                     }
                                 }
                                 Column(horizontalAlignment = Alignment.End) {
-                                    Text("+${session.durationMinutes}m", color = ScopeColors.Emerald400, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                                    if (session.unitsCompleted > 0) {
-                                        Text("${session.unitsCompleted} units", color = ScopeColors.Slate400, fontSize = 10.sp)
-                                    }
+                                    Text("+${session.durationMinutes}m", color = ScopeColors.Emerald300, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                                    if (session.unitsCompleted > 0) Text("${session.unitsCompleted} units", color = ScopeColors.Slate300, fontSize = 10.sp)
                                     Row {
                                         IconButton(onClick = { editingSession = session; showLogModal = true }, modifier = Modifier.size(28.dp)) {
-                                            Icon(Icons.Rounded.Edit, "Edit", tint = ScopeColors.Slate500, modifier = Modifier.size(15.dp))
+                                            Icon(Icons.Rounded.Edit, "Edit", tint = ScopeColors.Slate300, modifier = Modifier.size(15.dp))
                                         }
                                         IconButton(onClick = { deleteConfirmSessionId = session.id }, modifier = Modifier.size(28.dp)) {
-                                            Icon(Icons.Rounded.DeleteOutline, "Delete", tint = ScopeColors.Slate500, modifier = Modifier.size(15.dp))
+                                            Icon(Icons.Rounded.DeleteOutline, "Delete", tint = ScopeColors.Slate300, modifier = Modifier.size(15.dp))
                                         }
                                     }
                                 }
@@ -861,54 +724,38 @@ fun StatisticsScreen(
         }
     }
 
-    // Delete Session Confirm
     deleteConfirmSessionId?.let { id ->
         AlertDialog(
             onDismissRequest = { deleteConfirmSessionId = null },
-            containerColor = ScopeColors.Surface,
+            containerColor = ScopeColors.SurfaceModal,
             title = { Text("Delete Session?", color = Color.White) },
-            text = { Text("This will revert the progress recorded on the associated task.", color = ScopeColors.Slate400) },
+            text = { Text("This will revert the progress recorded on the associated task.", color = ScopeColors.Slate300) },
             confirmButton = {
-                TextButton(onClick = { onDeleteSession(id); deleteConfirmSessionId = null }) {
-                    Text("Delete", color = ScopeColors.Red400, fontWeight = FontWeight.Bold)
-                }
+                TextButton(onClick = { onDeleteSession(id); deleteConfirmSessionId = null }) { Text("Delete", color = ScopeColors.Red400, fontWeight = FontWeight.Bold) }
             },
-            dismissButton = {
-                TextButton(onClick = { deleteConfirmSessionId = null }) { Text("Cancel", color = ScopeColors.Slate400) }
-            }
+            dismissButton = { TextButton(onClick = { deleteConfirmSessionId = null }) { Text("Cancel", color = ScopeColors.Slate300) } }
         )
     }
 
-    // Full History Modal
     if (showFullHistory) {
         val fullPoints = remember(sessions) { ScopeAnalytics.calculateFullHistory(sessions) }
         Dialog(onDismissRequest = { showFullHistory = false }) {
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(28.dp))
-                    .background(ScopeColors.Surface)
-                    .border(1.dp, ScopeColors.SurfaceVariant, RoundedCornerShape(28.dp))
-                    .padding(20.dp)
+                modifier = Modifier.fillMaxWidth().liquidGlass(cornerRadius = 30.dp, bevel = 22.dp, tintColor = ScopeColors.GlassMaterialBgStrong, chromatic = true, elevation = 24.dp).padding(20.dp)
             ) {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text("Full Activity History", color = Color.White, fontSize = 19.sp)
-                    IconButton(onClick = { showFullHistory = false }) { Icon(Icons.Rounded.Close, null, tint = ScopeColors.Slate500) }
+                    Text("Full Activity History", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Medium)
+                    IconButton(onClick = { showFullHistory = false }) { Icon(Icons.Rounded.Close, null, tint = ScopeColors.Slate300) }
                 }
                 Spacer(modifier = Modifier.height(12.dp))
-                if (fullPoints.isEmpty()) {
-                    Text("No history yet.", color = ScopeColors.Slate500, modifier = Modifier.padding(vertical = 40.dp).fillMaxWidth(), textAlign = TextAlign.Center)
-                } else {
-                    val widthDp = max(300, fullPoints.size * 52).dp
-                    Box(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
-                        AreaHistoryChart(points = fullPoints, modifier = Modifier.width(widthDp).height(220.dp), showMaxLine = true)
-                    }
+                if (fullPoints.isEmpty()) Text("No history yet.", color = ScopeColors.Slate400, modifier = Modifier.padding(vertical = 40.dp).fillMaxWidth(), textAlign = TextAlign.Center)
+                else Box(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
+                    AreaHistoryChart(points = fullPoints, modifier = Modifier.width(max(300, fullPoints.size * 52).dp).height(220.dp), showMaxLine = true)
                 }
             }
         }
     }
 
-    // Log / Edit Session Modal
     if (showLogModal) {
         LogSessionDialog(
             editingSession = editingSession,
@@ -917,26 +764,19 @@ fun StatisticsScreen(
             onDismiss = { showLogModal = false },
             onSaveFocus = { subId, taskId, mins, endMs, units, diff ->
                 val ed = editingSession
-                if (ed != null) {
-                    onUpdateSession(ed.copy(subjectId = subId, taskId = taskId, durationMinutes = mins, unitsCompleted = units, difficulty = diff, endTime = endMs, timestamp = endMs - mins * 60_000L))
-                } else {
-                    onManualAdd(subId, taskId, mins, endMs, units, diff)
-                }
+                if (ed != null) onUpdateSession(ed.copy(subjectId = subId, taskId = taskId, durationMinutes = mins, unitsCompleted = units, difficulty = diff, endTime = endMs, timestamp = endMs - mins * 60_000L))
+                else onManualAdd(subId, taskId, mins, endMs, units, diff)
                 showLogModal = false
             },
             onSaveRevision = { endMs, mins, revIds ->
                 val ed = editingSession
-                if (ed != null) {
-                    onUpdateSession(ed.copy(durationMinutes = mins, endTime = endMs, timestamp = endMs - mins * 60_000L))
-                } else {
-                    onManualRevision(endMs, mins, revIds)
-                }
+                if (ed != null) onUpdateSession(ed.copy(durationMinutes = mins, endTime = endMs, timestamp = endMs - mins * 60_000L))
+                else onManualRevision(endMs, mins, revIds)
                 showLogModal = false
             }
         )
     }
 
-    // Settings Modal
     if (showSettings) {
         var resetSubId by remember { mutableStateOf("") }
         var resetDropdown by remember { mutableStateOf(false) }
@@ -945,40 +785,33 @@ fun StatisticsScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(28.dp))
-                    .background(ScopeColors.Surface)
-                    .border(1.dp, ScopeColors.SurfaceVariant, RoundedCornerShape(28.dp))
+                    .liquidGlass(cornerRadius = 32.dp, bevel = 22.dp, tintColor = ScopeColors.GlassMaterialBgStrong, chromatic = true, elevation = 24.dp)
                     .verticalScroll(rememberScrollState())
                     .padding(22.dp),
                 verticalArrangement = Arrangement.spacedBy(18.dp)
             ) {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text("Settings", color = Color.White, fontSize = 20.sp)
-                    IconButton(onClick = { showSettings = false }, modifier = Modifier.size(30.dp)) { Icon(Icons.Rounded.Close, null, tint = ScopeColors.Slate500) }
+                    Text("Settings", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Medium)
+                    IconButton(onClick = { showSettings = false }, modifier = Modifier.size(30.dp)) { Icon(Icons.Rounded.Close, null, tint = ScopeColors.Slate300) }
                 }
 
-                // Activity Index Goal Slider
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("ACTIVITY INDEX GOAL", color = ScopeColors.Slate500, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                    Text("ACTIVITY INDEX GOAL", color = ScopeColors.Slate400, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         Slider(
                             value = settings.topperBase.toFloat(),
-                            onValueChange = { raw ->
-                                val stepped = (raw * 2f).roundToInt() / 2.0
-                                onUpdateSettings { s -> s.copy(topperBase = stepped.coerceIn(1.0, 12.0)) }
-                            },
+                            onValueChange = { raw -> onUpdateSettings { s -> s.copy(topperBase = ((raw * 2f).roundToInt() / 2.0).coerceIn(1.0, 12.0)) } },
                             valueRange = 1f..12f,
                             modifier = Modifier.weight(1f),
-                            colors = SliderDefaults.colors(thumbColor = ScopeColors.Indigo500, activeTrackColor = ScopeColors.Indigo500)
+                            colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = ScopeColors.Indigo400)
                         )
                         Text("${settings.topperBase}h", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(42.dp), textAlign = TextAlign.End)
                     }
-                    Text("Daily goal for 100% activity score.", color = ScopeColors.Slate500, fontSize = 11.sp)
+                    Text("Daily goal for 100% activity score.", color = ScopeColors.Slate400, fontSize = 11.sp)
                 }
 
-                // Timer Sound
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("TIMER SOUND", color = ScopeColors.Slate500, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                    Text("TIMER SOUND", color = ScopeColors.Slate400, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
                     listOf("Bell", "Chime", "Digital", "Alarm").chunked(2).forEach { pair ->
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                             pair.forEach { sound ->
@@ -986,89 +819,55 @@ fun StatisticsScreen(
                                 Box(
                                     modifier = Modifier
                                         .weight(1f)
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(if (selected) ScopeColors.Indigo600 else ScopeColors.Background)
-                                        .border(1.dp, if (selected) ScopeColors.Indigo500 else ScopeColors.SurfaceVariant, RoundedCornerShape(10.dp))
-                                        .clickable {
-                                            onUpdateSettings { s -> s.copy(timerSound = sound) }
-                                            AlarmSynthesizer.playOnce(sound)
-                                        }
-                                        .padding(vertical = 10.dp),
+                                        .liquidGlass(cornerRadius = 12.dp, bevel = 10.dp, tintColor = if (selected) ScopeColors.Indigo600.copy(alpha = 0.72f) else Color.Black.copy(alpha = 0.22f), elevation = if (selected) 6.dp else 0.dp)
+                                        .clickable { onUpdateSettings { s -> s.copy(timerSound = sound) }; AlarmSynthesizer.playOnce(sound) }
+                                        .padding(vertical = 11.dp),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    Text(sound.uppercase(), color = if (selected) Color.White else ScopeColors.Slate400, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                    Text(sound.uppercase(), color = if (selected) Color.White else ScopeColors.Slate300, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                 }
                             }
                         }
                     }
                 }
 
-                // Reset Subject Progress
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("RESET SUBJECT PROGRESS", color = ScopeColors.Slate500, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                    Text("RESET SUBJECT PROGRESS", color = ScopeColors.Slate400, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
                     Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(ScopeColors.Background)
-                            .border(1.dp, ScopeColors.SurfaceVariant, RoundedCornerShape(16.dp))
-                            .padding(14.dp),
+                        modifier = Modifier.fillMaxWidth().liquidGlass(cornerRadius = 16.dp, bevel = 12.dp, tintColor = Color.Black.copy(alpha = 0.22f), elevation = 0.dp).padding(14.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Text("Reset all task counters to 0 (e.g., 16/16 → 0/16). Sessions & history are preserved.", color = ScopeColors.Slate400, fontSize = 11.sp, lineHeight = 16.sp)
+                        Text("Reset all task counters to 0 (e.g., 16/16 → 0/16). Sessions & history are preserved.", color = ScopeColors.Slate300, fontSize = 11.sp, lineHeight = 16.sp)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                             Box(modifier = Modifier.weight(1f)) {
                                 Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(ScopeColors.Surface)
-                                        .border(1.dp, ScopeColors.Slate700, RoundedCornerShape(10.dp))
-                                        .clickable { resetDropdown = true }
-                                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                                    modifier = Modifier.fillMaxWidth().liquidGlass(cornerRadius = 10.dp, bevel = 8.dp, tintColor = Color.White.copy(alpha = 0.08f), elevation = 0.dp).clickable { resetDropdown = true }.padding(horizontal = 12.dp, vertical = 10.dp),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Text(subjects.firstOrNull { it.id == resetSubId }?.name ?: "Select subject...", color = Color.White, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    Icon(Icons.Rounded.KeyboardArrowDown, null, tint = ScopeColors.Slate500, modifier = Modifier.size(16.dp))
+                                    Icon(Icons.Rounded.KeyboardArrowDown, null, tint = ScopeColors.Slate300, modifier = Modifier.size(16.dp))
                                 }
-                                DropdownMenu(expanded = resetDropdown, onDismissRequest = { resetDropdown = false }, modifier = Modifier.background(ScopeColors.Surface)) {
-                                    subjects.forEach { s ->
-                                        DropdownMenuItem(text = { Text(s.name, color = Color.White) }, onClick = { resetSubId = s.id; resetDropdown = false })
-                                    }
+                                DropdownMenu(expanded = resetDropdown, onDismissRequest = { resetDropdown = false }, modifier = Modifier.background(ScopeColors.SurfaceModal)) {
+                                    subjects.forEach { s -> DropdownMenuItem(text = { Text(s.name, color = Color.White) }, onClick = { resetSubId = s.id; resetDropdown = false }) }
                                 }
                             }
                             Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(ScopeColors.Red500.copy(alpha = if (resetSubId.isNotEmpty()) 0.14f else 0.05f))
-                                    .border(1.dp, ScopeColors.Red500.copy(alpha = 0.25f), RoundedCornerShape(10.dp))
-                                    .clickable(enabled = resetSubId.isNotEmpty()) { confirmReset = true }
-                                    .padding(horizontal = 14.dp, vertical = 10.dp)
+                                modifier = Modifier.liquidGlass(cornerRadius = 10.dp, bevel = 8.dp, tintColor = ScopeColors.Red500.copy(alpha = if (resetSubId.isNotEmpty()) 0.24f else 0.08f), elevation = 0.dp).clickable(enabled = resetSubId.isNotEmpty()) { confirmReset = true }.padding(horizontal = 14.dp, vertical = 10.dp)
                             ) {
-                                Text("Reset", color = ScopeColors.Red400.copy(alpha = if (resetSubId.isNotEmpty()) 1f else 0.4f), fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                                Text("Reset", color = ScopeColors.Red300.copy(alpha = if (resetSubId.isNotEmpty()) 1f else 0.45f), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                             }
                         }
                     }
                 }
 
-                // Auto Sync Toggle
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(ScopeColors.Background)
-                        .border(1.dp, ScopeColors.SurfaceVariant, RoundedCornerShape(14.dp))
-                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                    modifier = Modifier.fillMaxWidth().liquidGlass(cornerRadius = 16.dp, bevel = 12.dp, tintColor = Color.Black.copy(alpha = 0.22f), elevation = 0.dp).padding(horizontal = 14.dp, vertical = 8.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("Auto-sync on startup", color = ScopeColors.Slate300, fontSize = 13.sp)
-                    Switch(
-                        checked = settings.autoSync,
-                        onCheckedChange = { checked -> onUpdateSettings { s -> s.copy(autoSync = checked) } },
-                        colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = ScopeColors.Emerald500)
-                    )
+                    Text("Auto-sync on startup", color = Color.White, fontSize = 13.sp)
+                    Switch(checked = settings.autoSync, onCheckedChange = { checked -> onUpdateSettings { s -> s.copy(autoSync = checked) } }, colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = ScopeColors.Emerald500))
                 }
             }
         }
@@ -1076,54 +875,43 @@ fun StatisticsScreen(
             val sName = subjects.firstOrNull { it.id == resetSubId }?.name ?: ""
             AlertDialog(
                 onDismissRequest = { confirmReset = false },
-                containerColor = ScopeColors.Surface,
+                containerColor = ScopeColors.SurfaceModal,
                 title = { Text("Reset \"$sName\"?", color = Color.White) },
-                text = { Text("This sets completed units to 0 for all tasks in this subject. Timeline & stats are kept.", color = ScopeColors.Slate400) },
-                confirmButton = {
-                    TextButton(onClick = { onResetSubject(resetSubId); resetSubId = ""; confirmReset = false }) {
-                        Text("Reset", color = ScopeColors.Red400, fontWeight = FontWeight.Bold)
-                    }
-                },
-                dismissButton = { TextButton(onClick = { confirmReset = false }) { Text("Cancel", color = ScopeColors.Slate400) } }
+                text = { Text("This sets completed units to 0 for all tasks in this subject. Timeline & stats are kept.", color = ScopeColors.Slate300) },
+                confirmButton = { TextButton(onClick = { onResetSubject(resetSubId); resetSubId = ""; confirmReset = false }) { Text("Reset", color = ScopeColors.Red400, fontWeight = FontWeight.Bold) } },
+                dismissButton = { TextButton(onClick = { confirmReset = false }) { Text("Cancel", color = ScopeColors.Slate300) } }
             )
         }
     }
 
-    // Backup & Restore Modal
     if (showBackupModal) {
         val dateSlug = remember { SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date()) }
         Dialog(onDismissRequest = { showBackupModal = false }) {
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(28.dp))
-                    .background(ScopeColors.Surface)
-                    .border(1.dp, ScopeColors.SurfaceVariant, RoundedCornerShape(28.dp))
-                    .padding(22.dp),
+                modifier = Modifier.fillMaxWidth().liquidGlass(cornerRadius = 32.dp, bevel = 22.dp, tintColor = ScopeColors.GlassMaterialBgStrong, chromatic = true, elevation = 24.dp).padding(22.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text("Backup & Restore", color = Color.White, fontSize = 20.sp)
-                    IconButton(onClick = { showBackupModal = false }, modifier = Modifier.size(30.dp)) { Icon(Icons.Rounded.Close, null, tint = ScopeColors.Slate500) }
+                    Text("Backup & Restore", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Medium)
+                    IconButton(onClick = { showBackupModal = false }, modifier = Modifier.size(30.dp)) { Icon(Icons.Rounded.Close, null, tint = ScopeColors.Slate300) }
                 }
-                BackupActionRow("Share Backup File", "Send via Email, Drive, etc.", Icons.Rounded.Share, ScopeColors.Indigo400) {
+                BackupActionRow("Share Backup File", "Send via Email, Drive, etc.", Icons.Rounded.Share, ScopeColors.Indigo300) {
                     try {
                         val dir = File(context.cacheDir, "backups").apply { mkdirs() }
                         val file = File(dir, "scope-backup-$dateSlug.json")
                         file.writeText(buildExportBackupJson(subjects, sessions))
                         val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-                        val intent = Intent(Intent.ACTION_SEND).apply {
+                        context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
                             type = "application/json"
                             putExtra(Intent.EXTRA_STREAM, uri)
                             putExtra(Intent.EXTRA_SUBJECT, "Scope Backup")
                             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                        }
-                        context.startActivity(Intent.createChooser(intent, "Share Scope Backup"))
+                        }, "Share Scope Backup"))
                     } catch (e: Exception) {
                         Toast.makeText(context, "Share failed: ${e.message}", Toast.LENGTH_SHORT).show()
                     }
                 }
-                BackupActionRow("Copy to Clipboard", "Paste into Notes or another app.", Icons.Rounded.ContentCopy, ScopeColors.Emerald400) {
+                BackupActionRow("Copy to Clipboard", "Paste into Notes or another app.", Icons.Rounded.ContentCopy, ScopeColors.Emerald300) {
                     val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                     cm.setPrimaryClip(ClipData.newPlainText("Scope Backup", buildExportBackupJson(subjects, sessions)))
                     Toast.makeText(context, "Backup data copied to clipboard!", Toast.LENGTH_SHORT).show()
@@ -1133,7 +921,7 @@ fun StatisticsScreen(
                     saveJsonLauncher.launch("scope-backup-$dateSlug.json")
                 }
                 Box(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp), contentAlignment = Alignment.Center) {
-                    Text("OR RESTORE", color = ScopeColors.Slate500, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                    Text("OR RESTORE", color = ScopeColors.Slate400, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
                 }
                 BackupActionRow("Import Backup", "Select .json file to restore.", Icons.Rounded.Upload, ScopeColors.Orange400) {
                     openJsonLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
@@ -1142,33 +930,22 @@ fun StatisticsScreen(
         }
     }
 
-    // Cloud Sync Modal
     if (showCloudModal) {
         var email by remember { mutableStateOf("") }
         var password by remember { mutableStateOf("") }
         Dialog(onDismissRequest = { showCloudModal = false }) {
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(28.dp))
-                    .background(ScopeColors.SurfaceModal)
-                    .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(28.dp))
-                    .padding(24.dp),
+                modifier = Modifier.fillMaxWidth().liquidGlass(cornerRadius = 32.dp, bevel = 22.dp, tintColor = ScopeColors.GlassMaterialBgStrong, accentColor = ScopeColors.Indigo500, chromatic = true, elevation = 24.dp).padding(24.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text("Cloud Sync", color = ScopeColors.Slate100, fontSize = 22.sp)
-                    IconButton(onClick = { showCloudModal = false }, modifier = Modifier.size(30.dp)) { Icon(Icons.Rounded.Close, null, tint = ScopeColors.Slate400) }
+                    Text("Cloud Sync", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Medium)
+                    IconButton(onClick = { showCloudModal = false }, modifier = Modifier.size(30.dp)) { Icon(Icons.Rounded.Close, null, tint = ScopeColors.Slate300) }
                 }
 
                 if (authUser != null) {
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(ScopeColors.Indigo500.copy(alpha = 0.12f))
-                            .border(1.dp, ScopeColors.Indigo500.copy(alpha = 0.25f), RoundedCornerShape(16.dp))
-                            .padding(14.dp),
+                        modifier = Modifier.fillMaxWidth().liquidGlass(cornerRadius = 18.dp, bevel = 14.dp, tintColor = ScopeColors.Indigo500.copy(alpha = 0.22f), accentColor = ScopeColors.Indigo300, elevation = 4.dp).padding(14.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
@@ -1182,92 +959,60 @@ fun StatisticsScreen(
                     }
 
                     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
-                        Text("LAST SYNCHRONIZATION", color = ScopeColors.Slate500, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                        Text("LAST SYNCHRONIZATION", color = ScopeColors.Slate400, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
                         Spacer(modifier = Modifier.height(3.dp))
-                        Text(lastSynced, color = ScopeColors.Slate300, fontFamily = FontFamily.Monospace, fontSize = 12.sp)
+                        Text(lastSynced, color = Color.White, fontFamily = FontFamily.Monospace, fontSize = 12.sp)
                     }
 
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
                         Column(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(20.dp))
-                                .background(ScopeColors.Indigo600)
-                                .clickable(enabled = !isLoadingCloud) { onBackup() }
-                                .padding(vertical = 20.dp),
+                            modifier = Modifier.weight(1f).liquidGlass(cornerRadius = 22.dp, bevel = 16.dp, tintColor = ScopeColors.Indigo600.copy(alpha = 0.72f), accentColor = ScopeColors.Indigo300, elevation = 10.dp).clickable(enabled = !isLoadingCloud) { onBackup() }.padding(vertical = 20.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             if (isLoadingCloud) CircularProgressIndicator(color = Color.White, modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
                             else Icon(Icons.Rounded.Cloud, null, tint = Color.White, modifier = Modifier.size(26.dp))
-                            Text("Backup", color = Color.White, fontWeight = FontWeight.Medium, fontSize = 14.sp)
+                            Text("Backup", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
                         }
                         Column(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(20.dp))
-                                .background(ScopeColors.SurfaceVariant)
-                                .border(1.dp, ScopeColors.Slate700, RoundedCornerShape(20.dp))
-                                .clickable(enabled = !isLoadingCloud) { onRestore() }
-                                .padding(vertical = 20.dp),
+                            modifier = Modifier.weight(1f).liquidGlass(cornerRadius = 22.dp, bevel = 16.dp, tintColor = Color.White.copy(alpha = 0.10f), elevation = 6.dp).clickable(enabled = !isLoadingCloud) { onRestore() }.padding(vertical = 20.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Icon(Icons.Rounded.Download, null, tint = ScopeColors.Slate300, modifier = Modifier.size(26.dp))
-                            Text("Restore", color = ScopeColors.Slate200, fontWeight = FontWeight.Medium, fontSize = 14.sp)
+                            Icon(Icons.Rounded.Download, null, tint = Color.White, modifier = Modifier.size(26.dp))
+                            Text("Restore", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
                         }
                     }
 
                     if (syncMessage.isNotBlank()) {
                         val isErr = syncMessage.contains("Error", true) || syncMessage.contains("fail", true)
-                        Text(syncMessage, color = if (isErr) ScopeColors.Red400 else ScopeColors.Emerald400, fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+                        Text(syncMessage, color = if (isErr) ScopeColors.Red300 else ScopeColors.Emerald300, fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
                     }
 
                     TextButton(onClick = onSignOut, modifier = Modifier.fillMaxWidth()) {
-                        Icon(Icons.AutoMirrored.Rounded.Logout, null, tint = ScopeColors.Slate400, modifier = Modifier.size(16.dp))
+                        Icon(Icons.AutoMirrored.Rounded.Logout, null, tint = ScopeColors.Slate300, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Sign Out", color = ScopeColors.Slate400)
+                        Text("Sign Out", color = ScopeColors.Slate300)
                     }
                 } else {
                     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Box(modifier = Modifier.size(58.dp).clip(CircleShape).background(ScopeColors.SurfaceVariant).border(1.dp, ScopeColors.Slate700, CircleShape), contentAlignment = Alignment.Center) {
-                            Icon(Icons.Rounded.Cloud, null, tint = ScopeColors.Indigo400, modifier = Modifier.size(28.dp))
+                        Box(modifier = Modifier.size(58.dp).liquidGlass(cornerRadius = 29.dp, bevel = 14.dp, tintColor = ScopeColors.Indigo500.copy(alpha = 0.18f), elevation = 6.dp), contentAlignment = Alignment.Center) {
+                            Icon(Icons.Rounded.Cloud, null, tint = ScopeColors.Indigo200, modifier = Modifier.size(28.dp))
                         }
-                        Text("Sign in to sync your progress across devices.", color = ScopeColors.Slate400, fontSize = 13.sp, textAlign = TextAlign.Center)
+                        Text("Sign in to sync your progress across devices.", color = ScopeColors.Slate300, fontSize = 13.sp, textAlign = TextAlign.Center)
                     }
-                    OutlinedTextField(
-                        value = email,
-                        onValueChange = { email = it },
-                        label = { Text("Email", color = ScopeColors.Slate500) },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = ScopeColors.SurfaceVariant.copy(alpha = 0.5f), unfocusedContainerColor = ScopeColors.SurfaceVariant.copy(alpha = 0.5f), focusedTextColor = Color.White, unfocusedTextColor = Color.White)
-                    )
-                    OutlinedTextField(
-                        value = password,
-                        onValueChange = { password = it },
-                        label = { Text("Password", color = ScopeColors.Slate500) },
-                        singleLine = true,
-                        visualTransformation = PasswordVisualTransformation(),
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = ScopeColors.SurfaceVariant.copy(alpha = 0.5f), unfocusedContainerColor = ScopeColors.SurfaceVariant.copy(alpha = 0.5f), focusedTextColor = Color.White, unfocusedTextColor = Color.White)
-                    )
+                    OutlinedTextField(value = email, onValueChange = { email = it }, label = { Text("Email", color = ScopeColors.Slate400) }, singleLine = true, modifier = Modifier.fillMaxWidth(), colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = Color.Black.copy(alpha = 0.25f), unfocusedContainerColor = Color.Black.copy(alpha = 0.20f), focusedTextColor = Color.White, unfocusedTextColor = Color.White))
+                    OutlinedTextField(value = password, onValueChange = { password = it }, label = { Text("Password", color = ScopeColors.Slate400) }, singleLine = true, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth(), colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = Color.Black.copy(alpha = 0.25f), unfocusedContainerColor = Color.Black.copy(alpha = 0.20f), focusedTextColor = Color.White, unfocusedTextColor = Color.White))
                     if (syncMessage.isNotBlank()) {
                         val isErr = syncMessage.contains("Error", true) || syncMessage.contains("fail", true)
-                        Text(syncMessage, color = if (isErr) ScopeColors.Red300 else ScopeColors.Emerald400, fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+                        Text(syncMessage, color = if (isErr) ScopeColors.Red300 else ScopeColors.Emerald300, fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
                     }
-                    Button(
-                        onClick = { onSignIn(email, password) },
-                        enabled = !isLoadingCloud,
-                        shape = CircleShape,
-                        colors = ButtonDefaults.buttonColors(containerColor = ScopeColors.Indigo600),
-                        modifier = Modifier.fillMaxWidth().height(50.dp)
-                    ) {
+                    Button(onClick = { onSignIn(email, password) }, enabled = !isLoadingCloud, shape = CircleShape, colors = ButtonDefaults.buttonColors(containerColor = ScopeColors.Indigo600), modifier = Modifier.fillMaxWidth().height(50.dp)) {
                         if (isLoadingCloud) CircularProgressIndicator(color = Color.White, modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
-                        else Text("Sign In", fontWeight = FontWeight.Medium)
+                        else Text("Sign In", fontWeight = FontWeight.SemiBold)
                     }
                     TextButton(onClick = { onSignUp(email, password, "Scholar") }, enabled = !isLoadingCloud, modifier = Modifier.fillMaxWidth()) {
-                        Text("Create Account", color = ScopeColors.Indigo300)
+                        Text("Create Account", color = ScopeColors.Indigo200)
                     }
                 }
             }
@@ -1286,24 +1031,22 @@ private fun StatSummaryCard(
 ) {
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(24.dp))
-            .background(ScopeColors.Surface)
-            .border(1.dp, ScopeColors.SurfaceVariant, RoundedCornerShape(24.dp))
+            .liquidGlass(cornerRadius = 24.dp, bevel = 18.dp, tintColor = ScopeColors.GlassMaterialBg, accentColor = accent, elevation = 12.dp)
             .padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text(title, color = ScopeColors.Slate400, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+            Text(title, color = ScopeColors.Slate300, fontSize = 13.sp, fontWeight = FontWeight.Medium)
             Box(
-                modifier = Modifier.size(32.dp).clip(CircleShape).background(accent.copy(alpha = 0.12f)).border(1.dp, accent.copy(alpha = 0.25f), CircleShape),
+                modifier = Modifier.size(32.dp).liquidGlass(cornerRadius = 16.dp, bevel = 10.dp, tintColor = accent.copy(alpha = 0.22f), elevation = 2.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(icon, null, tint = accent, modifier = Modifier.size(16.dp))
             }
         }
         Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(value, color = ScopeColors.Slate50, fontSize = 28.sp, fontWeight = FontWeight.SemiBold)
-            Text(unit, color = ScopeColors.Slate500, fontSize = 13.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(bottom = 4.dp))
+            Text(value, color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.SemiBold)
+            Text(unit, color = ScopeColors.Slate300.copy(alpha = 0.72f), fontSize = 13.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(bottom = 4.dp))
         }
     }
 }
@@ -1318,10 +1061,9 @@ private fun AreaHistoryChart(points: List<HistoryPoint>, modifier: Modifier = Mo
             val padBottom = 8f
             val chartH = size.height - padTop - padBottom
 
-            // Grid lines
             for (i in 0..3) {
                 val y = padTop + (chartH * i / 3f)
-                drawLine(ScopeColors.SurfaceVariant, Offset(0f, y), Offset(size.width, y), strokeWidth = 1f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 6f)))
+                drawLine(Color.White.copy(alpha = 0.1f), Offset(0f, y), Offset(size.width, y), strokeWidth = 1f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 6f)))
             }
 
             val stepX = if (points.size > 1) size.width / (points.size - 1) else size.width
@@ -1346,41 +1088,41 @@ private fun AreaHistoryChart(points: List<HistoryPoint>, modifier: Modifier = Mo
                 close()
             }
 
-            drawPath(fillPath, brush = Brush.verticalGradient(listOf(ScopeColors.Indigo400.copy(alpha = 0.25f), Color.Transparent)))
-            drawPath(linePath, color = ScopeColors.Indigo400, style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round))
+            drawPath(fillPath, brush = Brush.verticalGradient(listOf(ScopeColors.Indigo300.copy(alpha = 0.34f), Color.Transparent)))
+            drawPath(linePath, color = ScopeColors.Indigo300, style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round))
 
             if (showMaxLine) {
                 val peak = points.maxOfOrNull { it.hours } ?: 0.0
                 if (peak > 0.0) {
                     val y = padTop + chartH * (1f - (peak / maxVal).toFloat())
-                    drawLine(ScopeColors.Yellow500, Offset(0f, y), Offset(size.width, y), strokeWidth = 2f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 10f)))
+                    drawLine(ScopeColors.Yellow400, Offset(0f, y), Offset(size.width, y), strokeWidth = 2f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 10f)))
                 }
             }
         }
         Spacer(modifier = Modifier.height(6.dp))
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            points.forEach { p ->
-                Text(p.label, color = ScopeColors.Slate500, fontSize = 10.sp)
-            }
+            points.forEach { p -> Text(p.label, color = ScopeColors.Slate300, fontSize = 10.sp) }
         }
     }
 }
 
 private fun calendarDayColors(day: CalendarDay): Triple<Color, Color, Color> {
     if (!day.hasActivity) {
-        return if (day.isCurrentMonth) Triple(ScopeColors.SurfaceVariant.copy(alpha = 0.3f), ScopeColors.Slate400, Color.Transparent)
-        else Triple(Color.Transparent, ScopeColors.Slate700, Color.Transparent)
+        return if (day.isCurrentMonth) Triple(Color.White.copy(alpha = 0.07f), ScopeColors.Slate300, Color.White.copy(alpha = 0.08f))
+        else Triple(Color.Transparent, ScopeColors.Slate600, Color.Transparent)
     }
     return when {
-        day.minutes >= 420 -> Triple(ScopeColors.Emerald400, Color(0xFF022C22), ScopeColors.Emerald300)
-        day.minutes >= 300 -> Triple(ScopeColors.Emerald500.copy(alpha = 0.8f), Color(0xFFD1FAE5), ScopeColors.Emerald400.copy(alpha = 0.8f))
-        day.minutes >= 180 -> Triple(ScopeColors.Emerald500.copy(alpha = 0.6f), Color(0xFFD1FAE5), ScopeColors.Emerald400.copy(alpha = 0.6f))
-        day.minutes >= 120 -> Triple(ScopeColors.Emerald500.copy(alpha = 0.4f), Color(0xFFA7F3D0), ScopeColors.Emerald400.copy(alpha = 0.5f))
-        day.minutes >= 60 -> Triple(Color(0xFF059669).copy(alpha = 0.4f), ScopeColors.Emerald300, ScopeColors.Emerald500.copy(alpha = 0.4f))
-        day.minutes >= 30 -> Triple(Color(0xFF065F46).copy(alpha = 0.5f), ScopeColors.Emerald400, Color(0xFF047857).copy(alpha = 0.5f))
-        else -> Triple(Color(0xFF022C22).copy(alpha = 0.65f), ScopeColors.Emerald500, Color(0xFF064E3B).copy(alpha = 0.6f))
+        day.minutes >= 420 -> Triple(ScopeColors.Emerald300, Color(0xFF022C22), Color.White.copy(alpha = 0.6f))
+        day.minutes >= 300 -> Triple(ScopeColors.Emerald400.copy(alpha = 0.85f), Color(0xFF022C22), ScopeColors.Emerald200)
+        day.minutes >= 180 -> Triple(ScopeColors.Emerald500.copy(alpha = 0.68f), Color(0xFFD1FAE5), ScopeColors.Emerald300.copy(alpha = 0.7f))
+        day.minutes >= 120 -> Triple(ScopeColors.Emerald500.copy(alpha = 0.48f), Color(0xFFA7F3D0), ScopeColors.Emerald400.copy(alpha = 0.55f))
+        day.minutes >= 60 -> Triple(Color(0xFF059669).copy(alpha = 0.42f), ScopeColors.Emerald300, ScopeColors.Emerald400.copy(alpha = 0.4f))
+        day.minutes >= 30 -> Triple(Color(0xFF065F46).copy(alpha = 0.52f), ScopeColors.Emerald300, Color(0xFF047857).copy(alpha = 0.55f))
+        else -> Triple(Color(0xFF022C22).copy(alpha = 0.68f), ScopeColors.Emerald400, Color(0xFF064E3B).copy(alpha = 0.65f))
     }
 }
+
+private val ScopeColors.Emerald200: Color get() = Color(0xFFA7F3D0)
 
 @Composable
 private fun BackupActionRow(
@@ -1393,23 +1135,18 @@ private fun BackupActionRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(ScopeColors.Background)
-            .border(1.dp, ScopeColors.SurfaceVariant, RoundedCornerShape(16.dp))
+            .liquidGlass(cornerRadius = 18.dp, bevel = 14.dp, tintColor = Color.Black.copy(alpha = 0.24f), accentColor = tint, elevation = 4.dp)
             .clickable(onClick = onClick)
             .padding(14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Box(
-            modifier = Modifier.size(40.dp).clip(CircleShape).background(ScopeColors.Surface).border(1.dp, ScopeColors.SurfaceVariant, CircleShape),
-            contentAlignment = Alignment.Center
-        ) {
+        Box(modifier = Modifier.size(40.dp).liquidGlass(cornerRadius = 20.dp, bevel = 10.dp, tintColor = tint.copy(alpha = 0.16f), elevation = 0.dp), contentAlignment = Alignment.Center) {
             Icon(icon, null, tint = tint, modifier = Modifier.size(20.dp))
         }
         Column {
-            Text(title, color = ScopeColors.Slate200, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-            Text(subtitle, color = ScopeColors.Slate500, fontSize = 11.sp)
+            Text(title, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+            Text(subtitle, color = ScopeColors.Slate300.copy(alpha = 0.78f), fontSize = 11.sp)
         }
     }
 }
@@ -1426,9 +1163,7 @@ private fun LogSessionDialog(
     val context = LocalContext.current
     val initialCal = remember(editingSession) {
         Calendar.getInstance().apply {
-            if (editingSession != null) {
-                timeInMillis = editingSession.endTime ?: (editingSession.timestamp + editingSession.durationMinutes * 60_000L)
-            }
+            if (editingSession != null) timeInMillis = editingSession.endTime ?: (editingSession.timestamp + editingSession.durationMinutes * 60_000L)
         }
     }
     var isRevision by remember(editingSession) { mutableStateOf(editingSession?.isRevisionSession ?: false) }
@@ -1459,202 +1194,123 @@ private fun LogSessionDialog(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(28.dp))
-                .background(ScopeColors.Surface)
-                .border(1.dp, ScopeColors.SurfaceVariant, RoundedCornerShape(28.dp))
+                .liquidGlass(cornerRadius = 32.dp, bevel = 22.dp, tintColor = ScopeColors.GlassMaterialBgStrong, chromatic = true, elevation = 24.dp)
                 .verticalScroll(rememberScrollState())
                 .padding(22.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            Text(if (editingSession != null) "Edit Session" else "Log Session", color = Color.White, fontSize = 20.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+            Text(if (editingSession != null) "Edit Session" else "Log Session", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
 
-            // Mode Toggle
-            Row(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(ScopeColors.Background).padding(4.dp)) {
+            Row(modifier = Modifier.fillMaxWidth().liquidGlass(cornerRadius = 14.dp, bevel = 10.dp, tintColor = Color.Black.copy(alpha = 0.25f), elevation = 0.dp).padding(4.dp)) {
                 Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(if (!isRevision) ScopeColors.SurfaceVariant else Color.Transparent)
-                        .clickable(enabled = editingSession == null || !editingSession.isRevisionSession) { isRevision = false }
-                        .padding(vertical = 8.dp),
+                    modifier = Modifier.weight(1f).then(if (!isRevision) Modifier.liquidGlass(cornerRadius = 10.dp, bevel = 8.dp, tintColor = Color.White.copy(alpha = 0.14f), elevation = 2.dp) else Modifier.clip(RoundedCornerShape(10.dp)))
+                        .clickable(enabled = editingSession == null || !editingSession.isRevisionSession) { isRevision = false }.padding(vertical = 8.dp),
                     contentAlignment = Alignment.Center
-                ) {
-                    Text("FOCUS", color = if (!isRevision) Color.White else ScopeColors.Slate500, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                }
+                ) { Text("FOCUS", color = if (!isRevision) Color.White else ScopeColors.Slate400, fontSize = 11.sp, fontWeight = FontWeight.Bold) }
                 Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(if (isRevision) ScopeColors.Amber700.copy(alpha = 0.35f) else Color.Transparent)
-                        .clickable(enabled = editingSession == null || editingSession.isRevisionSession) { isRevision = true }
-                        .padding(vertical = 8.dp),
+                    modifier = Modifier.weight(1f).then(if (isRevision) Modifier.liquidGlass(cornerRadius = 10.dp, bevel = 8.dp, tintColor = ScopeColors.Amber500.copy(alpha = 0.28f), elevation = 2.dp) else Modifier.clip(RoundedCornerShape(10.dp)))
+                        .clickable(enabled = editingSession == null || editingSession.isRevisionSession) { isRevision = true }.padding(vertical = 8.dp),
                     contentAlignment = Alignment.Center
-                ) {
-                    Text("REVISION", color = if (isRevision) ScopeColors.Amber400 else ScopeColors.Slate500, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                }
+                ) { Text("REVISION", color = if (isRevision) ScopeColors.Amber200 else ScopeColors.Slate400, fontSize = 11.sp, fontWeight = FontWeight.Bold) }
             }
 
-            // Date & Time Pickers
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(ScopeColors.Background)
-                        .border(1.dp, ScopeColors.SurfaceVariant, RoundedCornerShape(14.dp))
+                    modifier = Modifier.weight(1f).liquidGlass(cornerRadius = 14.dp, bevel = 10.dp, tintColor = Color.Black.copy(alpha = 0.24f), elevation = 0.dp)
                         .clickable {
                             val c = Calendar.getInstance().apply { timeInMillis = dateTimeMs }
-                            DatePickerDialog(context, { _, y, m, d ->
-                                c.set(y, m, d)
-                                dateTimeMs = c.timeInMillis
-                            }, c.get(Calendar.YEAR), c.get(Calendar.MONTH), c.get(Calendar.DAY_OF_MONTH)).show()
-                        }
-                        .padding(12.dp)
+                            DatePickerDialog(context, { _, y, m, d -> c.set(y, m, d); dateTimeMs = c.timeInMillis }, c.get(Calendar.YEAR), c.get(Calendar.MONTH), c.get(Calendar.DAY_OF_MONTH)).show()
+                        }.padding(12.dp)
                 ) {
-                    Text("DATE", color = ScopeColors.Slate500, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                    Text("DATE", color = ScopeColors.Slate400, fontSize = 9.sp, fontWeight = FontWeight.Bold)
                     Text(dateFmt.format(Date(dateTimeMs)), color = Color.White, fontSize = 13.sp)
                 }
                 Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(ScopeColors.Background)
-                        .border(1.dp, ScopeColors.SurfaceVariant, RoundedCornerShape(14.dp))
+                    modifier = Modifier.weight(1f).liquidGlass(cornerRadius = 14.dp, bevel = 10.dp, tintColor = Color.Black.copy(alpha = 0.24f), elevation = 0.dp)
                         .clickable {
                             val c = Calendar.getInstance().apply { timeInMillis = dateTimeMs }
-                            TimePickerDialog(context, { _, h, min ->
-                                c.set(Calendar.HOUR_OF_DAY, h)
-                                c.set(Calendar.MINUTE, min)
-                                dateTimeMs = c.timeInMillis
-                            }, c.get(Calendar.HOUR_OF_DAY), c.get(Calendar.MINUTE), true).show()
-                        }
-                        .padding(12.dp)
+                            TimePickerDialog(context, { _, h, min -> c.set(Calendar.HOUR_OF_DAY, h); c.set(Calendar.MINUTE, min); dateTimeMs = c.timeInMillis }, c.get(Calendar.HOUR_OF_DAY), c.get(Calendar.MINUTE), true).show()
+                        }.padding(12.dp)
                 ) {
-                    Text("END TIME", color = ScopeColors.Slate500, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                    Text("END TIME", color = ScopeColors.Slate400, fontSize = 9.sp, fontWeight = FontWeight.Bold)
                     Text(timeFmt.format(Date(dateTimeMs)), color = Color.White, fontSize = 13.sp)
                 }
             }
 
             OutlinedTextField(
-                value = durationStr,
-                onValueChange = { durationStr = it.filter { ch -> ch.isDigit() } },
-                label = { Text("DURATION (MIN)", color = ScopeColors.Slate500, fontSize = 10.sp) },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.fillMaxWidth(),
-                colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = ScopeColors.Background, unfocusedContainerColor = ScopeColors.Background, focusedTextColor = Color.White, unfocusedTextColor = Color.White)
+                value = durationStr, onValueChange = { durationStr = it.filter { ch -> ch.isDigit() } },
+                label = { Text("DURATION (MIN)", color = ScopeColors.Slate400, fontSize = 10.sp) },
+                singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth(),
+                colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = Color.Black.copy(alpha = 0.26f), unfocusedContainerColor = Color.Black.copy(alpha = 0.20f), focusedTextColor = Color.White, unfocusedTextColor = Color.White)
             )
 
             if (!isRevision) {
                 Box {
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(ScopeColors.Background)
-                            .border(1.dp, ScopeColors.SurfaceVariant, RoundedCornerShape(14.dp))
-                            .clickable { subDropdown = true }
-                            .padding(14.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                        modifier = Modifier.fillMaxWidth().liquidGlass(cornerRadius = 14.dp, bevel = 10.dp, tintColor = Color.Black.copy(alpha = 0.24f), elevation = 0.dp).clickable { subDropdown = true }.padding(14.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column {
-                            Text("SUBJECT", color = ScopeColors.Slate500, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                            Text("SUBJECT", color = ScopeColors.Slate400, fontSize = 9.sp, fontWeight = FontWeight.Bold)
                             Text(selectedSubject?.name ?: "Select Subject", color = Color.White, fontSize = 13.sp)
                         }
-                        Icon(Icons.Rounded.KeyboardArrowDown, null, tint = ScopeColors.Slate500)
+                        Icon(Icons.Rounded.KeyboardArrowDown, null, tint = ScopeColors.Slate300)
                     }
-                    DropdownMenu(expanded = subDropdown, onDismissRequest = { subDropdown = false }, modifier = Modifier.background(ScopeColors.Surface)) {
-                        subjects.forEach { s ->
-                            DropdownMenuItem(text = { Text(s.name, color = Color.White) }, onClick = { subId = s.id; taskId = ""; subDropdown = false })
-                        }
+                    DropdownMenu(expanded = subDropdown, onDismissRequest = { subDropdown = false }, modifier = Modifier.background(ScopeColors.SurfaceModal)) {
+                        subjects.forEach { s -> DropdownMenuItem(text = { Text(s.name, color = Color.White) }, onClick = { subId = s.id; taskId = ""; subDropdown = false }) }
                     }
                 }
 
                 Box {
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(ScopeColors.Background)
-                            .border(1.dp, ScopeColors.SurfaceVariant, RoundedCornerShape(14.dp))
-                            .clickable(enabled = selectedSubject != null) { taskDropdown = true }
-                            .padding(14.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                        modifier = Modifier.fillMaxWidth().liquidGlass(cornerRadius = 14.dp, bevel = 10.dp, tintColor = Color.Black.copy(alpha = 0.24f), elevation = 0.dp).clickable(enabled = selectedSubject != null) { taskDropdown = true }.padding(14.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column {
-                            Text("TASK", color = ScopeColors.Slate500, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                            Text(selectedTask?.name ?: "Select Task", color = if (selectedSubject != null) Color.White else ScopeColors.Slate600, fontSize = 13.sp)
+                            Text("TASK", color = ScopeColors.Slate400, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                            Text(selectedTask?.name ?: "Select Task", color = if (selectedSubject != null) Color.White else ScopeColors.Slate500, fontSize = 13.sp)
                         }
-                        Icon(Icons.Rounded.KeyboardArrowDown, null, tint = ScopeColors.Slate500)
+                        Icon(Icons.Rounded.KeyboardArrowDown, null, tint = ScopeColors.Slate300)
                     }
-                    DropdownMenu(expanded = taskDropdown, onDismissRequest = { taskDropdown = false }, modifier = Modifier.background(ScopeColors.Surface)) {
-                        selectedSubject?.tasks?.forEach { t ->
-                            DropdownMenuItem(text = { Text(t.name, color = Color.White) }, onClick = { taskId = t.id; taskDropdown = false })
-                        }
+                    DropdownMenu(expanded = taskDropdown, onDismissRequest = { taskDropdown = false }, modifier = Modifier.background(ScopeColors.SurfaceModal)) {
+                        selectedSubject?.tasks?.forEach { t -> DropdownMenuItem(text = { Text(t.name, color = Color.White) }, onClick = { taskId = t.id; taskDropdown = false }) }
                     }
                 }
 
                 OutlinedTextField(
-                    value = unitsStr,
-                    onValueChange = { unitsStr = it.filter { ch -> ch.isDigit() } },
-                    label = { Text("UNITS (${selectedTask?.unitType?.label ?: "Units"})", color = ScopeColors.Slate500, fontSize = 10.sp) },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = ScopeColors.Background, unfocusedContainerColor = ScopeColors.Background, focusedTextColor = Color.White, unfocusedTextColor = Color.White)
+                    value = unitsStr, onValueChange = { unitsStr = it.filter { ch -> ch.isDigit() } },
+                    label = { Text("UNITS (${selectedTask?.unitType?.label ?: "Units"})", color = ScopeColors.Slate400, fontSize = 10.sp) },
+                    singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth(),
+                    colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = Color.Black.copy(alpha = 0.26f), unfocusedContainerColor = Color.Black.copy(alpha = 0.20f), focusedTextColor = Color.White, unfocusedTextColor = Color.White)
                 )
 
-                Column(
-                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(ScopeColors.Background).border(1.dp, ScopeColors.SurfaceVariant, RoundedCornerShape(14.dp)).padding(12.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Text("DIFFICULTY (1-5)", color = ScopeColors.Slate500, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                Column(modifier = Modifier.fillMaxWidth().liquidGlass(cornerRadius = 14.dp, bevel = 10.dp, tintColor = Color.Black.copy(alpha = 0.24f), elevation = 0.dp).padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("DIFFICULTY (1-5)", color = ScopeColors.Slate400, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                     Spacer(modifier = Modifier.height(6.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        (1..5).forEach { star ->
-                            Icon(Icons.Rounded.Star, null, tint = if (star <= difficulty) ScopeColors.Yellow400 else ScopeColors.Slate700, modifier = Modifier.size(28.dp).clickable { difficulty = star })
-                        }
+                        (1..5).forEach { star -> Icon(Icons.Rounded.Star, null, tint = if (star <= difficulty) ScopeColors.Yellow400 else Color.White.copy(alpha = 0.16f), modifier = Modifier.size(28.dp).clickable { difficulty = star }) }
                     }
                 }
             } else {
-                Text("REVISED SESSIONS (${checklist.size})", color = ScopeColors.Slate400, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                if (editingSession != null) {
-                    Text("Editing checklist not supported. You can only update time/duration.", color = ScopeColors.Slate500, fontSize = 12.sp)
-                } else if (checklist.isEmpty()) {
-                    Text("No sessions found on ${dateFmt.format(Date(dateTimeMs))}", color = ScopeColors.Slate500, fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp))
-                } else {
-                    Column(modifier = Modifier.heightIn(max = 180.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        checklist.forEach { s ->
-                            val sub = subjects.firstOrNull { it.id == s.subjectId }
-                            val task = sub?.tasks?.firstOrNull { it.id == s.taskId }
-                            val checked = revisedIds.contains(s.id) || s.hasBeenRevised
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(if (revisedIds.contains(s.id)) ScopeColors.Amber700.copy(alpha = 0.25f) else ScopeColors.Background)
-                                    .border(1.dp, if (revisedIds.contains(s.id)) ScopeColors.Amber500.copy(alpha = 0.5f) else ScopeColors.SurfaceVariant, RoundedCornerShape(12.dp))
-                                    .clickable(enabled = !s.hasBeenRevised) {
-                                        revisedIds = if (revisedIds.contains(s.id)) revisedIds - s.id else revisedIds + s.id
-                                    }
-                                    .padding(10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                Box(
-                                    modifier = Modifier.size(18.dp).clip(RoundedCornerShape(4.dp)).background(if (revisedIds.contains(s.id)) ScopeColors.Amber500 else Color.Transparent).border(1.5.dp, if (checked) ScopeColors.Amber500 else ScopeColors.Slate600, RoundedCornerShape(4.dp)),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    if (checked) Icon(Icons.Rounded.Check, null, tint = Color.White, modifier = Modifier.size(13.dp))
-                                }
-                                Column {
-                                    Text(task?.name ?: "Unknown", color = ScopeColors.Slate300, fontSize = 13.sp)
-                                    Text("${sub?.name ?: ""} • ${s.durationMinutes}m${if (s.hasBeenRevised) " (Revised)" else ""}", color = ScopeColors.Slate500, fontSize = 11.sp)
-                                }
+                Text("REVISED SESSIONS (${checklist.size})", color = ScopeColors.Slate300, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                if (editingSession != null) Text("Editing checklist not supported. You can only update time/duration.", color = ScopeColors.Slate400, fontSize = 12.sp)
+                else if (checklist.isEmpty()) Text("No sessions found on ${dateFmt.format(Date(dateTimeMs))}", color = ScopeColors.Slate400, fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp))
+                else Column(modifier = Modifier.heightIn(max = 180.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    checklist.forEach { s ->
+                        val sub = subjects.firstOrNull { it.id == s.subjectId }
+                        val task = sub?.tasks?.firstOrNull { it.id == s.taskId }
+                        val checked = revisedIds.contains(s.id) || s.hasBeenRevised
+                        Row(
+                            modifier = Modifier.fillMaxWidth().liquidGlass(cornerRadius = 12.dp, bevel = 8.dp, tintColor = if (revisedIds.contains(s.id)) ScopeColors.Amber500.copy(alpha = 0.24f) else Color.Black.copy(alpha = 0.20f), elevation = 0.dp)
+                                .clickable(enabled = !s.hasBeenRevised) { revisedIds = if (revisedIds.contains(s.id)) revisedIds - s.id else revisedIds + s.id }.padding(10.dp),
+                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Box(modifier = Modifier.size(18.dp).clip(RoundedCornerShape(4.dp)).background(if (revisedIds.contains(s.id)) ScopeColors.Amber500 else Color.Transparent).border(1.5.dp, if (checked) ScopeColors.Amber400 else ScopeColors.Slate400, RoundedCornerShape(4.dp)), contentAlignment = Alignment.Center) {
+                                if (checked) Icon(Icons.Rounded.Check, null, tint = Color.White, modifier = Modifier.size(13.dp))
+                            }
+                            Column {
+                                Text(task?.name ?: "Unknown", color = Color.White, fontSize = 13.sp)
+                                Text("${sub?.name ?: ""} • ${s.durationMinutes}m${if (s.hasBeenRevised) " (Revised)" else ""}", color = ScopeColors.Slate300, fontSize = 11.sp)
                             }
                         }
                     }
@@ -1662,23 +1318,18 @@ private fun LogSessionDialog(
             }
 
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                TextButton(onClick = onDismiss) { Text("Cancel", color = ScopeColors.Slate400) }
+                TextButton(onClick = onDismiss) { Text("Cancel", color = ScopeColors.Slate300) }
                 Spacer(modifier = Modifier.width(8.dp))
                 Button(
                     onClick = {
                         val mins = durationStr.toIntOrNull()?.coerceAtLeast(1) ?: 30
-                        if (isRevision) {
-                            onSaveRevision(dateTimeMs, mins, revisedIds.toList())
-                        } else if (subId.isNotEmpty() && taskId.isNotEmpty()) {
-                            onSaveFocus(subId, taskId, mins, dateTimeMs, unitsStr.toIntOrNull() ?: 0, difficulty)
-                        }
+                        if (isRevision) onSaveRevision(dateTimeMs, mins, revisedIds.toList())
+                        else if (subId.isNotEmpty() && taskId.isNotEmpty()) onSaveFocus(subId, taskId, mins, dateTimeMs, unitsStr.toIntOrNull() ?: 0, difficulty)
                     },
                     enabled = isRevision || (subId.isNotEmpty() && taskId.isNotEmpty()),
                     shape = CircleShape,
                     colors = ButtonDefaults.buttonColors(containerColor = ScopeColors.Indigo600)
-                ) {
-                    Text("Save", color = Color.White)
-                }
+                ) { Text("Save", color = Color.White, fontWeight = FontWeight.SemiBold) }
             }
         }
     }

@@ -1,6 +1,7 @@
 package com.scope.app
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
@@ -12,12 +13,18 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -48,16 +55,19 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -67,6 +77,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.scope.app.service.FocusTimerService
 import com.scope.app.ui.components.AmbientBackground
 import com.scope.app.ui.components.BrandLogo
+import com.scope.app.ui.components.liquidGlass
 import com.scope.app.ui.screens.DashboardScreen
 import com.scope.app.ui.screens.FocusScreen
 import com.scope.app.ui.screens.ProfileScreen
@@ -79,6 +90,8 @@ import com.scope.app.viewmodel.ScopeViewModel
 
 class MainActivity : ComponentActivity() {
 
+    private var openFocusTrigger by mutableIntStateOf(0)
+
     private val notificationPermLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { /* optional permission handled gracefully */ }
@@ -87,6 +100,10 @@ class MainActivity : ComponentActivity() {
         installSplashScreen()
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+
+        if (intent?.getBooleanExtra(FocusTimerService.EXTRA_OPEN_FOCUS, false) == true) {
+            openFocusTrigger++
+        }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
@@ -98,10 +115,19 @@ class MainActivity : ComponentActivity() {
             ScopeTheme {
                 ScopeRoot(
                     activity = this,
+                    openFocusTrigger = openFocusTrigger,
                     onMinimize = { moveTaskToBack(true) },
                     onExit = { finish() }
                 )
             }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.getBooleanExtra(FocusTimerService.EXTRA_OPEN_FOCUS, false)) {
+            openFocusTrigger++
         }
     }
 }
@@ -109,6 +135,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun ScopeRoot(
     activity: ComponentActivity,
+    openFocusTrigger: Int,
     onMinimize: () -> Unit,
     onExit: () -> Unit,
     vm: ScopeViewModel = viewModel()
@@ -132,12 +159,20 @@ private fun ScopeRoot(
 
     val isTimerRunning = timer.isActive && !timer.isPaused
     var isNavHidden by remember { mutableStateOf(false) }
+    val stateHolder = rememberSaveableStateHolder()
+
+    LaunchedEffect(openFocusTrigger) {
+        if (openFocusTrigger > 0) vm.setCurrentView(AppView.FOCUS)
+    }
+
+    LaunchedEffect(timer.isAlarmRinging) {
+        if (timer.isAlarmRinging) vm.setCurrentView(AppView.FOCUS)
+    }
 
     LaunchedEffect(isTimerRunning, currentView) {
         isNavHidden = currentView == AppView.FOCUS && isTimerRunning
     }
 
-    // Native Keep Screen On window flag
     DisposableEffect(isTimerRunning, settings.keepScreenOn, currentView) {
         if (currentView == AppView.FOCUS && isTimerRunning && settings.keepScreenOn) {
             activity.window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -156,7 +191,6 @@ private fun ScopeRoot(
         }
     }
 
-    // Native Android Back Handling matching App.tsx
     BackHandler {
         when {
             isTimerRunning -> onMinimize()
@@ -170,14 +204,12 @@ private fun ScopeRoot(
     BoxWithConstraints(modifier = Modifier.fillMaxSize().background(ScopeColors.Background)) {
         val isWideScreen = maxWidth >= 840.dp
 
-        if (currentView == AppView.DASHBOARD) {
-            AmbientBackground()
-        }
+        // Persistent Liquid Glass refraction backdrop across all screens
+        AmbientBackground(dimmed = currentView == AppView.FOCUS)
 
         Row(modifier = Modifier.fillMaxSize()) {
-            // Wide screen Sidebar matching Sidebar.tsx
             if (isWideScreen) {
-                ScopeSidebar(
+                ScopeLiquidSidebar(
                     currentView = currentView,
                     onSelect = { view ->
                         vm.setCurrentView(view)
@@ -187,83 +219,91 @@ private fun ScopeRoot(
             }
 
             Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
-                when (currentView) {
-                    AppView.DASHBOARD -> DashboardScreen(
-                        subjects = subjects,
-                        sessions = sessions,
-                        activeSubjectId = activeSubjectId,
-                        isWideScreen = isWideScreen,
-                        onSelectSubject = vm::setActiveSubjectId,
-                        onAddSubject = vm::addSubject,
-                        onDeleteSubject = vm::deleteSubject,
-                        onAddTask = vm::addTask,
-                        onUpdateTask = vm::updateTask,
-                        onDeleteTask = vm::deleteTask
-                    )
-                    AppView.FOCUS -> FocusScreen(
-                        subjects = subjects,
-                        sessions = sessions,
-                        keepScreenOn = settings.keepScreenOn,
-                        isNavHidden = isNavHidden,
-                        isWideScreen = isWideScreen,
-                        onToggleKeepScreenOn = { enabled -> vm.updateSettings { it.copy(keepScreenOn = enabled) } },
-                        onRevealNav = { isNavHidden = false },
-                        onHideNav = { if (isTimerRunning) isNavHidden = true },
-                        onSessionComplete = vm::completeFocusSession,
-                        onRevisionComplete = vm::completeRevisionSession
-                    )
-                    AppView.STATISTICS -> StatisticsScreen(
-                        sessions = sessions,
-                        subjects = subjects,
-                        settings = settings,
-                        authUser = authUser,
-                        lastSynced = lastSynced,
-                        isLoadingCloud = authLoading,
-                        syncMessage = syncMessage,
-                        isWideScreen = isWideScreen,
-                        onManualAdd = vm::addManualSession,
-                        onManualRevision = vm::addManualRevision,
-                        onUpdateSession = vm::updateExistingSession,
-                        onDeleteSession = vm::deleteSession,
-                        onResetSubject = vm::resetSubjectProgress,
-                        onUpdateSettings = vm::updateSettings,
-                        onImportJson = vm::importBackupJson,
-                        onSignIn = vm::signIn,
-                        onSignUp = vm::signUp,
-                        onSignOut = vm::signOut,
-                        onBackup = { vm.backupToCloud(false) },
-                        onRestore = vm::restoreFromCloud
-                    )
-                    AppView.PROFILE -> ProfileScreen(
-                        sessions = sessions,
-                        subjects = subjects,
-                        profile = profile,
-                        authUser = authUser,
-                        isLoading = authLoading,
-                        statusMessage = syncMessage,
-                        foundBackupDate = foundBackupDate,
-                        isWideScreen = isWideScreen,
-                        onSignIn = vm::signIn,
-                        onSignUp = vm::signUp,
-                        onSignOut = vm::signOut,
-                        onUpdateName = vm::updateDisplayName,
-                        onRestoreBackup = vm::restoreFromCloud,
-                        onDismissBackupPrompt = vm::dismissRestorePrompt,
-                        onOpenTerms = { vm.setShowTerms(true) }
-                    )
+                Crossfade(
+                    targetState = currentView,
+                    animationSpec = tween(durationMillis = 190),
+                    label = "tabTransition"
+                ) { view ->
+                    stateHolder.SaveableStateProvider(view.name) {
+                        when (view) {
+                            AppView.DASHBOARD -> DashboardScreen(
+                                subjects = subjects,
+                                sessions = sessions,
+                                activeSubjectId = activeSubjectId,
+                                isWideScreen = isWideScreen,
+                                onSelectSubject = vm::setActiveSubjectId,
+                                onAddSubject = vm::addSubject,
+                                onDeleteSubject = vm::deleteSubject,
+                                onAddTask = vm::addTask,
+                                onUpdateTask = vm::updateTask,
+                                onDeleteTask = vm::deleteTask
+                            )
+                            AppView.FOCUS -> FocusScreen(
+                                subjects = subjects,
+                                sessions = sessions,
+                                keepScreenOn = settings.keepScreenOn,
+                                isNavHidden = isNavHidden,
+                                isWideScreen = isWideScreen,
+                                onToggleKeepScreenOn = { enabled -> vm.updateSettings { it.copy(keepScreenOn = enabled) } },
+                                onRevealNav = { isNavHidden = false },
+                                onHideNav = { if (isTimerRunning) isNavHidden = true },
+                                onSessionComplete = vm::completeFocusSession,
+                                onRevisionComplete = vm::completeRevisionSession
+                            )
+                            AppView.STATISTICS -> StatisticsScreen(
+                                sessions = sessions,
+                                subjects = subjects,
+                                settings = settings,
+                                authUser = authUser,
+                                lastSynced = lastSynced,
+                                isLoadingCloud = authLoading,
+                                syncMessage = syncMessage,
+                                isWideScreen = isWideScreen,
+                                onManualAdd = vm::addManualSession,
+                                onManualRevision = vm::addManualRevision,
+                                onUpdateSession = vm::updateExistingSession,
+                                onDeleteSession = vm::deleteSession,
+                                onResetSubject = vm::resetSubjectProgress,
+                                onUpdateSettings = vm::updateSettings,
+                                onImportJson = vm::importBackupJson,
+                                onSignIn = vm::signIn,
+                                onSignUp = vm::signUp,
+                                onSignOut = vm::signOut,
+                                onBackup = { vm.backupToCloud(false) },
+                                onRestore = vm::restoreFromCloud
+                            )
+                            AppView.PROFILE -> ProfileScreen(
+                                sessions = sessions,
+                                subjects = subjects,
+                                profile = profile,
+                                authUser = authUser,
+                                isLoading = authLoading,
+                                statusMessage = syncMessage,
+                                foundBackupDate = foundBackupDate,
+                                isWideScreen = isWideScreen,
+                                onSignIn = vm::signIn,
+                                onSignUp = vm::signUp,
+                                onSignOut = vm::signOut,
+                                onUpdateName = vm::updateDisplayName,
+                                onRestoreBackup = vm::restoreFromCloud,
+                                onDismissBackupPrompt = vm::dismissRestorePrompt,
+                                onOpenTerms = { vm.setShowTerms(true) }
+                            )
+                        }
+                    }
                 }
             }
         }
 
-        // Liquid-Glass Bottom Navigation (compact screens)
+        // Floating iOS 26 Liquid Glass Pill Dock (OpenBlast Blueprint)
         if (!isWideScreen) {
             AnimatedVisibility(
                 visible = !isNavHidden,
-                enter = slideInVertically { it },
-                exit = slideOutVertically { it },
+                enter = slideInVertically(animationSpec = spring(dampingRatio = 0.80f, stiffness = Spring.StiffnessMediumLow)) { it } + fadeIn(),
+                exit = slideOutVertically(animationSpec = spring(stiffness = Spring.StiffnessMediumLow)) { it } + fadeOut(),
                 modifier = Modifier.align(Alignment.BottomCenter)
             ) {
-                ScopeBottomNav(
+                ScopeLiquidDock(
                     currentView = currentView,
                     onSelect = { view ->
                         vm.setCurrentView(view)
@@ -281,11 +321,11 @@ private fun ScopeRoot(
     seasonResetAlert?.let { msg ->
         AlertDialog(
             onDismissRequest = vm::clearSeasonResetAlert,
-            containerColor = ScopeColors.Surface,
+            containerColor = ScopeColors.SurfaceModal,
             title = { Text("Season Reset", color = Color.White) },
             text = { Text(msg, color = ScopeColors.Slate300) },
             confirmButton = {
-                TextButton(onClick = vm::clearSeasonResetAlert) { Text("Got it", color = ScopeColors.Indigo300) }
+                TextButton(onClick = vm::clearSeasonResetAlert) { Text("Got it", color = ScopeColors.Indigo200) }
             }
         )
     }
@@ -301,19 +341,28 @@ private val NAV_ITEMS = listOf(
 )
 
 @Composable
-private fun ScopeBottomNav(currentView: AppView, onSelect: (AppView) -> Unit) {
-    Column(
+private fun ScopeLiquidDock(currentView: AppView, onSelect: (AppView) -> Unit) {
+    val haptics = LocalHapticFeedback.current
+    Box(
         modifier = Modifier
             .fillMaxWidth()
-            .background(ScopeColors.Background.copy(alpha = 0.88f))
             .navigationBarsPadding()
+            .padding(horizontal = 18.dp, vertical = 12.dp),
+        contentAlignment = Alignment.Center
     ) {
-        Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(ScopeColors.SurfaceVariant.copy(alpha = 0.6f)))
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(74.dp)
-                .padding(horizontal = 16.dp),
+                .height(66.dp)
+                .liquidGlass(
+                    cornerRadius = 33.dp,
+                    bevel = 22.dp,
+                    tintColor = ScopeColors.GlassMaterialBg,
+                    chromatic = true,
+                    elevation = 20.dp,
+                    rimAlphaScale = 1.15f
+                )
+                .padding(horizontal = 8.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -321,35 +370,57 @@ private fun ScopeBottomNav(currentView: AppView, onSelect: (AppView) -> Unit) {
                 val selected = currentView == item.view
                 Row(
                     modifier = Modifier
-                        .animateContentSize()
-                        .clip(RoundedCornerShape(16.dp))
+                        .animateContentSize(
+                            animationSpec = spring(
+                                dampingRatio = 0.72f,
+                                stiffness = Spring.StiffnessMediumLow
+                            )
+                        )
                         .then(
                             if (selected) {
                                 Modifier
-                                    .background(
-                                        Brush.verticalGradient(
-                                            listOf(Color.White.copy(alpha = 0.14f), Color.White.copy(alpha = 0.05f))
-                                        )
+                                    .liquidGlass(
+                                        cornerRadius = 24.dp,
+                                        bevel = 16.dp,
+                                        tintColor = Color.White.copy(alpha = 0.14f),
+                                        accentColor = ScopeColors.Indigo400,
+                                        elevation = 6.dp,
+                                        rimAlphaScale = 1.1f
                                     )
-                                    .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(16.dp))
-                                    .padding(horizontal = 16.dp, vertical = 10.dp)
+                                    .padding(horizontal = 16.dp, vertical = 11.dp)
                             } else {
-                                Modifier.padding(10.dp)
+                                Modifier
+                                    .clip(RoundedCornerShape(24.dp))
+                                    .padding(horizontal = 14.dp, vertical = 11.dp)
                             }
                         )
-                        .clickable { onSelect(item.view) },
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null
+                        ) {
+                            if (!selected) {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            }
+                            onSelect(item.view)
+                        },
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.Center
                 ) {
                     Icon(
                         imageVector = item.icon,
                         contentDescription = item.label,
-                        tint = if (selected) Color.White else ScopeColors.Slate500,
-                        modifier = Modifier.size(24.dp)
+                        tint = if (selected) Color.White else ScopeColors.Slate400,
+                        modifier = Modifier.size(22.dp)
                     )
                     if (selected) {
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(item.label, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        Spacer(modifier = Modifier.width(7.dp))
+                        Text(
+                            item.label,
+                            color = Color.White,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            letterSpacing = 0.1.sp
+                        )
                     }
                 }
             }
@@ -358,33 +429,54 @@ private fun ScopeBottomNav(currentView: AppView, onSelect: (AppView) -> Unit) {
 }
 
 @Composable
-private fun ScopeSidebar(currentView: AppView, onSelect: (AppView) -> Unit) {
+private fun ScopeLiquidSidebar(currentView: AppView, onSelect: (AppView) -> Unit) {
+    val haptics = LocalHapticFeedback.current
     Column(
         modifier = Modifier
-            .width(236.dp)
-            .fillMaxHeight()
-            .background(ScopeColors.Background.copy(alpha = 0.95f))
-            .border(width = 1.dp, color = ScopeColors.SurfaceVariant.copy(alpha = 0.6f))
             .statusBarsPadding()
-            .padding(20.dp),
+            .navigationBarsPadding()
+            .padding(16.dp)
+            .width(228.dp)
+            .fillMaxHeight()
+            .liquidGlass(
+                cornerRadius = 30.dp,
+                bevel = 22.dp,
+                tintColor = ScopeColors.GlassMaterialBg,
+                chromatic = true,
+                elevation = 18.dp
+            )
+            .padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        BrandLogo(textSize = 24, modifier = Modifier.padding(bottom = 24.dp, start = 4.dp))
+        BrandLogo(textSize = 24, modifier = Modifier.padding(bottom = 22.dp, start = 4.dp, top = 6.dp))
         NAV_ITEMS.forEach { item ->
             val selected = currentView == item.view
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(if (selected) ScopeColors.Indigo600.copy(alpha = 0.18f) else Color.Transparent)
-                    .then(if (selected) Modifier.border(1.dp, ScopeColors.Indigo500.copy(alpha = 0.35f), RoundedCornerShape(16.dp)) else Modifier)
-                    .clickable { onSelect(item.view) }
+                    .then(
+                        if (selected) {
+                            Modifier.liquidGlass(
+                                cornerRadius = 18.dp,
+                                bevel = 14.dp,
+                                tintColor = ScopeColors.Indigo500.copy(alpha = 0.24f),
+                                accentColor = ScopeColors.Indigo400,
+                                elevation = 6.dp
+                            )
+                        } else {
+                            Modifier.clip(RoundedCornerShape(18.dp))
+                        }
+                    )
+                    .clickable {
+                        if (!selected) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onSelect(item.view)
+                    }
                     .padding(horizontal = 16.dp, vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Icon(item.icon, null, tint = if (selected) ScopeColors.Indigo300 else ScopeColors.Slate500, modifier = Modifier.size(22.dp))
-                Text(item.label, color = if (selected) Color.White else ScopeColors.Slate400, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                Icon(item.icon, null, tint = if (selected) Color.White else ScopeColors.Slate400, modifier = Modifier.size(22.dp))
+                Text(item.label, color = if (selected) Color.White else ScopeColors.Slate300, fontSize = 14.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium)
             }
         }
     }
