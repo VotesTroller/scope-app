@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="scope_background">#020617</color>
+    <color name="scope_surface">#0F172A</color>
+    <color name="scope_primary">#4F46E5</color>
+    <color name="notification_accent">#488AFF</color>
+</resources>
